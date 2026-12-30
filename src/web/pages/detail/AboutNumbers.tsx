@@ -7,7 +7,7 @@ export function AboutNumbers() {
         two of them reach. The range runs from the lowest model to the highest.
       </p>
       <p>
-        Today counts from now, so it leaves out snow that already fell. That is in "Today so far" further down.
+        Today counts from now, so it leaves out snow that already fell. That is under "Last 24 h" in the list and "Today so far" on this page.
       </p>
       <p>
         Totals for several days compare what each model adds up to, so the days may not add up to the total. Models often
@@ -22,12 +22,16 @@ export function AboutNumbers() {
         extra snow that mountains wring out of a storm, so a favored summit can get more than shown.
       </p>
       <p>
-        Measured depth comes from an automatic station near the resort, not from the resort itself. New snow settles, so a
-        change in depth is usually smaller than what fell.
+        Base depth comes from an automatic snow station near the resort, so it can differ from the resort's own number.
       </p>
       <p>
-        "Past 7 days" in the list adds up the daily gains at a station within 10 miles. An amount with ~ is what the models
-        calculate fell at the summit, for mountains without a close station or with missing readings.
+        In the list, past snow is "measured" when a station within 10 miles has every reading: it is how much deeper the
+        snow got. New snow settles, so more usually fell. Otherwise it is "estimated", which is what the models say fell
+        at the summit. A station that shows nothing in a storm all the models agree on isn't used. This page shows both.
+      </p>
+      <p>
+        The last 24 hours run up to now, or to the station's latest reading. The previous 5 days are whole days, so
+        yesterday's snow can be in both.
       </p>
       <p>Days and dates are in the mountain's timezone.</p>
     </details>

@@ -37,7 +37,7 @@ const deploy = (build: string) => {
     '/': html(build),
     [`/assets/${build}.js`]: file('text/javascript'),
     [`/assets/${build}.css`]: file('text/css'),
-    '/api/mountains': () => Response.json([build]),
+    '/api/v2/mountains': () => Response.json([build]),
     '/api/me': () => Response.json({ id: 'm1' }),
   };
 };
@@ -135,27 +135,27 @@ it.each(['/', '/m/alta'])('takes an open window loaded at %s to the page', async
 });
 
 it('serves the last forecast with its save time when offline', async () => {
-  expect((await get('/api/mountains'))!.headers.get('x-saved-at')).toBeNull();
+  expect((await get('/api/v2/mountains'))!.headers.get('x-saved-at')).toBeNull();
   online = false;
-  const saved = (await get('/api/mountains'))!;
+  const saved = (await get('/api/v2/mountains'))!;
   expect(await saved.json()).toEqual(['one']);
   expect(Date.parse(saved.headers.get('x-saved-at')!)).toBeCloseTo(Date.now(), -4);
-  await expect(get('/api/mountains/alta')).rejects.toThrow('Failed to fetch');
+  await expect(get('/api/v2/mountains/alta')).rejects.toThrow('Failed to fetch');
 });
 
 it('serves the saved forecast when the network is slow, then keeps the late answer', async () => {
-  await get('/api/mountains');
+  await get('/api/v2/mountains');
   vi.useFakeTimers();
   try {
-    server['/api/mountains'] = () => new Promise<Response>((r) => setTimeout(() => r(Response.json(['late'])), 8000)) as never;
-    const slow = get('/api/mountains');
+    server['/api/v2/mountains'] = () => new Promise<Response>((r) => setTimeout(() => r(Response.json(['late'])), 8000)) as never;
+    const slow = get('/api/v2/mountains');
     await vi.advanceTimersByTimeAsync(9000);
     expect(await (await slow)!.json()).toEqual(['one']);
   } finally {
     vi.useRealTimers();
   }
   online = false;
-  expect(await (await get('/api/mountains'))!.json()).toEqual(['late']);
+  expect(await (await get('/api/v2/mountains'))!.json()).toEqual(['late']);
 });
 
 it.each<[string, () => Response]>([
@@ -163,25 +163,25 @@ it.each<[string, () => Response]>([
   ['a limit page', () => new Response('<h1>Error 1027</h1>', { status: 429, headers: { 'content-type': 'text/html' } })],
   ['a web page', html('one')],
 ])('serves the saved forecast instead of %s', async (_name, response) => {
-  await get('/api/mountains');
-  server['/api/mountains'] = response;
-  for (let i = 0; i < 2; i++) expect(await (await get('/api/mountains'))!.json()).toEqual(['one']);
+  await get('/api/v2/mountains');
+  server['/api/v2/mountains'] = response;
+  for (let i = 0; i < 2; i++) expect(await (await get('/api/v2/mountains'))!.json()).toEqual(['one']);
 });
 
 it('passes on an error when nothing is saved, and always a 404', async () => {
-  server['/api/mountains'] = () => new Response(null, { status: 503 });
-  expect((await get('/api/mountains'))!.status).toBe(503);
-  server['/api/mountains/alta'] = () => Response.json({});
-  await get('/api/mountains/alta');
-  server['/api/mountains/alta'] = () => new Response(null, { status: 404 });
-  expect((await get('/api/mountains/alta'))!.status).toBe(404);
+  server['/api/v2/mountains'] = () => new Response(null, { status: 503 });
+  expect((await get('/api/v2/mountains'))!.status).toBe(503);
+  server['/api/v2/mountains/alta'] = () => Response.json({});
+  await get('/api/v2/mountains/alta');
+  server['/api/v2/mountains/alta'] = () => new Response(null, { status: 404 });
+  expect((await get('/api/v2/mountains/alta'))!.status).toBe(404);
 });
 
 it('leaves member data and writes to the browser', async () => {
   expect(await get('/api/me')).toBeUndefined();
   expect(await get('/api/ski-days')).toBeUndefined();
-  expect(await get('/api/mountains', { method: 'POST' })).toBeUndefined();
-  expect(await open('/api/mountains/alta/x')).toBeUndefined();
+  expect(await get('/api/v2/mountains', { method: 'POST' })).toBeUndefined();
+  expect(await open('/api/v2/mountains/alta/x')).toBeUndefined();
 });
 
 it('starts offline on any page after the first visit', async () => {
@@ -195,7 +195,7 @@ it('loads the new build after a deploy and drops the old files', async () => {
   await dispatch('install');
   deploy('two');
   expect(await (await open('/'))!.text()).toContain('/assets/two.js');
-  expect(stores.get('shell-v3')!.paths()).toEqual(['/', '/assets/two.css', '/assets/two.js']);
+  expect(stores.get('shell-v4')!.paths()).toEqual(['/', '/assets/two.css', '/assets/two.js']);
 });
 
 it('keeps the old offline copy when a new file is missing', async () => {

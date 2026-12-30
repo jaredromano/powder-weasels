@@ -7,7 +7,7 @@ const OLD_READING_HOURS = 24;
 export function ConditionsCard({ mountain, conditions }: { mountain: Mountain; conditions: Conditions | null }) {
   if (!conditions) {
     return (
-      <Card title="Snow on the ground">
+      <Card title="Recent snow">
         <p>
           {mountain.snotel
             ? `No recent reading from the ${mountain.snotel.name} station.`
@@ -19,15 +19,15 @@ export function ConditionsCard({ mountain, conditions }: { mountain: Mountain; c
 
   const c = conditions;
   const rows: [string, string | null][] = [
-    ['Change in 24 h', c.depthChange24hIn === null ? null : signedInches(c.depthChange24hIn)],
-    ['Change in 7 days', c.depthChange7dIn === null ? null : signedInches(c.depthChange7dIn)],
-    ['Water in the snow', c.sweIn === null ? null : `${c.sweIn.toFixed(1)}″`],
+    ['Depth change, 24 h', c.depthChange24hIn === null ? null : signedInches(c.depthChange24hIn)],
+    ['Depth change, 7 days', c.depthChange7dIn === null ? null : signedInches(c.depthChange7dIn)],
+    ['Water content', c.sweIn === null ? null : `${c.sweIn.toFixed(1)}″`],
     ['Temperature', c.tempF === null ? null : `${Math.round(c.tempF)}°F`.replace('-', '−')],
   ];
 
   return (
-    <Card title="Snow on the ground">
-      <p className="depth">{c.depthIn === null ? 'No depth reading' : `${inches(c.depthIn)} deep`}</p>
+    <Card title="Recent snow">
+      <p className="depth">{c.depthIn === null ? 'No depth reading' : `${inches(c.depthIn)} base depth`}</p>
       <dl className="facts">
         {rows.map(([name, value]) => (
           <div key={name}>

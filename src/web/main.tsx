@@ -6,6 +6,7 @@ import { watchInstallPrompt } from './lib/install-prompt.ts';
 import { MeProvider } from './lib/me.tsx';
 import { NotificationsProvider } from './lib/notifications.tsx';
 import { serviceWorker } from './lib/push.ts';
+import { CrashPage } from './pages/CrashPage.tsx';
 import { DetailPage } from './pages/detail/DetailPage.tsx';
 import { ListPage } from './pages/ListPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
@@ -21,6 +22,7 @@ if ('serviceWorker' in navigator) {
 const router = createBrowserRouter([
   {
     element: <Shell />,
+    errorElement: <CrashPage />,
     children: [
       { path: '/', element: <ListPage /> },
       { path: '/m/:id', element: <DetailPage /> },

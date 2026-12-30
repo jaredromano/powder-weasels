@@ -11,6 +11,8 @@ import {
   type Mountain,
   type MountainDetail,
   type MountainSummary,
+  type PastSource,
+  type RecentSnow,
   type SnowRange,
   WINDOWS,
   type WindowHours,
@@ -46,7 +48,7 @@ function groupTotals(days: SnowRange[]): GroupTotals {
         }, 0),
       ) as Totals),
     );
-  return { days1to3: total(0, 3), days1to5: total(0, 5), days6to10: total(5, 10) };
+  return { days1to5: total(0, 5), days6to10: total(5, 10) };
 }
 
 export function outlook(now: number, daily: Totals[], timezone?: string): NonNullable<MountainSummary['outlook']> {
@@ -88,6 +90,19 @@ export function conditions(now: number, overrides: Partial<Conditions> = {}): Co
   };
 }
 
+/** Ten daily amounts, oldest first. */
+export function recent(now: number, last24h: number | null, daily: (number | null)[], source: PastSource = 'station'): RecentSnow {
+  const period = (from: number): RecentSnow['groups']['days1to5'] => {
+    const days = Array.from({ length: 5 }, (_, i) => ({ date: localDay(now, from + i - 10), amountIn: daily[from + i] ?? null }));
+    const missing = days.some((d) => d.amountIn === null);
+    return { source, days, totalIn: missing ? null : days.reduce((sum, d) => sum + d.amountIn!, 0) };
+  };
+  return {
+    last24h: last24h === null ? null : { amountIn: last24h, source },
+    groups: { days6to10: period(0), days1to5: period(5) },
+  };
+}
+
 export function summary(now: number, m: Mountain, overrides: Partial<MountainSummary> = {}): MountainSummary {
   return {
     mountain: m,
@@ -95,7 +110,7 @@ export function summary(now: number, m: Mountain, overrides: Partial<MountainSum
     stale: false,
     outlook: outlook(now, [], m.timezone),
     conditions: conditions(now),
-    pastWeek: { amountIn: 13, source: 'station' },
+    recent: recent(now, 7, [0, 0, 4, 1, 0, 0, 5, 0, 6, 2]),
     ...overrides,
   };
 }
@@ -118,17 +133,17 @@ export function mountainList(now: number): MountainSummary[] {
     summary(now, mountain('arapahoe-basin', 'Arapahoe Basin', 'Colorado', { ikon: true }), {
       outlook: outlook(now, [[0.3, 0, 0.6], [0.2, 0.1, 0.4]]),
       conditions: conditions(now, { depthIn: null }),
-      pastWeek: { amountIn: 0.4, source: 'station' },
+      recent: recent(now, 0, [0, 0, 0, 0, 0, 0, 0.4, 0, 0, 0]),
     }),
     summary(now, mountain('palisades', 'Palisades Tahoe', 'California', { ikon: true, snotel: null }), {
       outlook: outlook(now, [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0.5, 0], [4, 6, 3], [9, 12, 5]]),
       conditions: null,
-      pastWeek: { amountIn: 3, source: 'models' },
+      recent: recent(now, 2, [0, 0, 0, 0, null, 0, 0, 0, 1, 2], 'models'),
     }),
     summary(now, mountain('whistler', 'Whistler Blackcomb', 'British Columbia', { snotel: null }), {
       outlook: outlook(now, [[5, null, null], [4, null, null], [3, 2, null], NONE, [1, 1, 1], NONE, NONE, NONE, NONE, NONE]),
       conditions: null,
-      pastWeek: null,
+      recent: recent(now, null, [], 'models'),
     }),
     summary(now, mountain('mt-baker', 'Mt. Baker', 'Washington'), {
       outlook: outlook(now, [[6, 7, 6], [2, 2, 2], [0, 0, 0], [1, 2, 0], [3, 1, 2], [0, 0, 0], [0, 0, 0], [0, 1, null], NONE, NONE]),

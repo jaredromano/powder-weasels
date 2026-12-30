@@ -16,8 +16,8 @@ export default defineConfig({
   },
   webServer: {
     command: `node test/e2e/server.ts ${PORT}`,
-    url: `http://localhost:${PORT}/api/mountains`,
+    url: `http://localhost:${PORT}/api/v2/mountains`,
     reuseExistingServer: false,
-    timeout: 60_000,
+    timeout: 180_000,
   },
 });

@@ -54,9 +54,12 @@ export function useApi<T>(path: string) {
     };
     window.addEventListener('online', reload);
     document.addEventListener('visibilitychange', onVisible);
+    // A new service worker has no offline copy until the next load.
+    navigator.serviceWorker?.addEventListener('controllerchange', reload);
     return () => {
       window.removeEventListener('online', reload);
       document.removeEventListener('visibilitychange', onVisible);
+      navigator.serviceWorker?.removeEventListener('controllerchange', reload);
     };
   }, [reload]);
 

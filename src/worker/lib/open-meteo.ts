@@ -12,24 +12,29 @@ const FT_PER_M = 3.28084;
 
 type Hourly = Record<string, unknown>;
 
-/** One request for every band of every mountain. A mountain with unusable data is logged and left out. */
+/** Starts with yesterday, for the last 24 hours. A mountain with unusable data is logged and left out. */
 export async function fetchForecasts(mountains: Mountain[], now: number): Promise<Map<string, StoredForecast>> {
-  const days = mountains.map((m) => localDays(m.timezone, now, FORECAST_DAYS));
-  const locations = mountains.flatMap((mountain) => BANDS.map((band) => ({ mountain, band })));
-  const results = await getLocations(locations, {
-    hourly: 'snowfall,temperature_2m,wind_speed_10m,freezing_level_height',
+  const days = mountains.map((m) => localDays(m.timezone, now, FORECAST_DAYS + 1, -1));
+  const period = {
     timeformat: 'unixtime',
     timezone: 'GMT',
-    // From the earliest local midnight today to the latest one ten days on.
     start_hour: isoHour(Math.min(...days.map((d) => d[0]!.start))),
     end_hour: isoHour(Math.max(...days.map((d) => d.at(-1)!.end))),
-  });
+  };
+  // Weather is only shown for the summit. Asking for it at every band used too much CPU time.
+  const [snow, weather] = await Promise.all([
+    getLocations(mountains.flatMap((mountain) => BANDS.map((band) => ({ mountain, band }))), { hourly: 'snowfall', ...period }),
+    getLocations(mountains.map((mountain) => ({ mountain, band: 'summit' })), {
+      hourly: 'temperature_2m,wind_speed_10m,freezing_level_height',
+      ...period,
+    }),
+  ]);
 
   const forecasts = new Map<string, StoredForecast>();
   mountains.forEach((mountain, i) => {
     try {
-      const [base, mid, summit] = results.slice(i * BANDS.length).map((r) => r?.hourly);
-      forecasts.set(mountain.id, toStored({ base, mid, summit }, days[i]!));
+      const [base, mid, summit] = snow.slice(i * BANDS.length).map((r) => r?.hourly);
+      forecasts.set(mountain.id, toStored({ base, mid, summit }, weather[i]?.hourly, days[i]!));
     } catch (err) {
       console.error('bad forecast data', mountain.id, err);
     }
@@ -60,16 +65,16 @@ export async function getLocations(
   return results;
 }
 
-function toStored(byBand: Record<Band, Hourly | undefined>, days: LocalDay[]): StoredForecast {
+function toStored(snowByBand: Record<Band, Hourly | undefined>, weather: Hourly | undefined, days: LocalDay[]): StoredForecast {
   const startHour = days[0]!.start;
   const hours = (days.at(-1)!.end - startHour) / 3600;
 
   const snow = (band: Band) => {
     // Snowfall is stamped at the end of the hour it fell in. The other values are readings at the stamp.
-    const read = reader(byBand[band], startHour + 3600, hours);
+    const read = reader(snowByBand[band], startHour + 3600, hours);
     return perModel((m) => read(`snowfall_${m}`, (cm) => round(cm / 2.54, 3)));
   };
-  const read = reader(byBand.summit, startHour, hours);
+  const read = reader(weather, startHour, hours);
   const stored: StoredForecast = {
     startHour,
     snowIn: { base: snow('base'), mid: snow('mid'), summit: snow('summit') },

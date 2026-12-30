@@ -26,7 +26,7 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 - Source: Open-Meteo `/v1/forecast`, models `gfs_seamless`, `ecmwf_ifs025`, `gem_seamless`, 10 days, hourly `snowfall` (cm), `temperature_2m`, `wind_speed_10m`, `freezing_level_height` (m, GFS only; null for the others). Multiple comma-separated locations plus a matching `elevation` list return an array in request order. A single location returns an object.
 - Hourly snowfall is the sum of the **preceding** hour: a value stamped 06:00 fell 05:00-06:00. Store entry i as the hour starting at `startHour + i*3600`.
 - Request `timeformat=unixtime` and `timezone=GMT`, so hours are plain UTC. Group into days using the mountain's IANA timezone (DST days have 23 or 25 hours).
-- Request from local midnight today to the end of the tenth local day (`start_hour`, `end_hour`). `forecast_days=10` would count UTC days and lose part of today. Match values by timestamp, so gaps upstream become nulls.
+- Request from local midnight yesterday, for the last 24 hours, to the end of the tenth local day (`start_hour`, `end_hour`). Snowfall is asked for at every band and weather only at the summit, in two requests, because parsing one big answer used too much CPU. `forecast_days=10` would count UTC days and lose part of today. Match values by timestamp, so gaps upstream become nulls.
 - Convert to inches, °F, mph and feet on ingest. Round only for display.
 - A model's total for a period is null if any hour in it is missing. A partial total reads as a small storm. Prorate a partial hour at either end.
 - `agreed` = second-highest model total = the amount at least two models reach. Null with fewer than two models.
@@ -36,33 +36,37 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 
 ## Ten-day outlook
 
-- Forecast days are the mountain's local calendar days: today plus the next nine. **Today counts from now**, so the forecast never includes snow that already fell. "Today so far" (models from the stored forecast, station gain since midnight) sits above the last seven days instead, so no hours get lost. It isn't part of `pastWeek`.
+- Forecast days are the mountain's local calendar days: today plus the next nine. **Today counts from now**, so the forecast never includes snow that already fell. "Today so far" (models from the stored forecast, station gain since midnight) sits above the past ten days on the mountain page instead, so no hours get lost. It isn't part of `recent.groups`.
 - GEM runs at 00 and 12 UTC and reaches 240 h. Depending on the run, it ends partway through day 10. Day 10 and days 6-10 then rest on GFS and ECMWF, and `agreed` is the lower of the two. The range then says "2 models", and the bar has no "all" layer, because two models would otherwise look more certain than three.
 - Between local midnight and the next refresh (normally within about 3 h), the stored forecast ends before the new day 10. Day 10 and days 6-10 are null until then. A missing group total reads "No total", since most of its days still have amounts.
-- Group totals (days 1-3, 1-5, 6-10) are per-model totals ranked like any other period, not sums of the daily `agreed` amounts: models often agree on a storm but not its day. The daily amounts may therefore not add up to the total, and "About these numbers" says so.
+- Group totals (days 1-5, 6-10) are per-model totals ranked like any other period, not sums of the daily `agreed` amounts: models often agree on a storm but not its day. The daily amounts may therefore not add up to the total, and "About these numbers" says so.
 - There is no single 10-day total. Whenever GEM ends early, it would drop GEM for all ten days and could come out below the 5-day total.
-- The list has one control, "3 days / 5 days / 10 days", 5 by default and remembered on the device. It changes what every row shows: a bar and amount per day, plus the total for that span (days 1-5 and 6-10 as two totals in the 10-day view). Sorting and the headline follow it. Rows sort by the span's `agreed` total (10-day view: both groups added, a missing group counts as 0, both missing sorts last). Totals under 1" count as 0 when sorting. Ties go to the 5-day total, then the 10-day one, then the name. All rows share one bar scale, taken from the days shown. It is a square-root scale, so one big storm doesn't flatten everyone else's bars; amounts are printed below. The mountain page has a stake with numbers, so its scale is linear.
+- The list is one timeline per mountain: previous 6-10 days, previous 5 days, last 24 h, next 5 days, days 6-10. On phones the last 24 h sits in the center with five days on either side; the rest is a pan away. All rows are in one sideways scroller, so they stay lined up, and each row names its columns. The app remembers how far you panned until it is closed. From 40rem wide everything fits without panning.
+- Rows sort by the next 5 days' `agreed` total, then days 6-10, then the name. Totals under 1" count as 0 when sorting, and no data sorts last. The headline names the first one with a current forecast.
+- Past and future bars of every row share one scale. It is a square-root scale, so one big storm doesn't flatten everyone else's bars; amounts are printed below. The mountain page has a stake with numbers, so its scale is linear.
 - The mountain page always shows ten days, for one elevation at a time. Each elevation's 5-day total is on its button.
 - Alerts keep their 24/48/72-hour windows.
 - Days 6-10 are far less certain. The UI marks them as such in words, not only by color.
 
 ## Past snowfall
 
-- The detail page lists the last seven whole local days with two separate numbers, because neither is enough alone. Stations measure depth, which also settles. Models never measured anything and miss snow that mountains wring out.
-- Station gain: depth at the day's end minus its start (local midnight, nearest reading within ±3 h), never below 0. Null if either end is missing. Computed when SNOTEL is fetched and stored with the conditions. Today's gain is stored apart with its date (`gainToday`), and the API drops it once that date is over or when the latest depth reading is over 6 h old (a 3 h refresh interval plus a reading up to 3 h old), because it would miss most of the day. Yesterday's gain is therefore missing from midnight until the next SNOTEL refresh, and `pastWeek` uses the models.
-- Model estimate: Open-Meteo `daily=snowfall_sum`, `past_days=7`, each mountain's own timezone, per band and model. Its days start an hour early, since hourly snowfall is stamped at the hour's end. That doesn't matter for an estimate.
-- The list shows one 7-day number: the station's if it is within 10 miles and has all seven days, else the models' `agreed` at the summit, marked with ~. An amount under 1" has no ~, because "~<1″" looks like a typo. The API decides (`pastWeek`).
-- `GET /mountains` works out past dates once per timezone. Doing it per mountain used most of the CPU limit.
+- The detail page lists the last ten whole local days with two separate numbers, because neither is enough alone. Stations measure depth, which also settles. Models never measured anything and miss snow that mountains wring out.
+- Station gain: depth at the day's end minus its start (local midnight, nearest reading within ±3 h), never below 0. Null if either end is missing. Computed when SNOTEL is fetched and stored with the conditions. Today's gain is stored apart with its date (`gainToday`), and the API drops it once that date is over or when the latest depth reading is over 6 h old (a 3 h refresh interval plus a reading up to 3 h old), because it would miss most of the day. Yesterday's gain is therefore missing from midnight until the next SNOTEL refresh, and the list uses the models for the previous 5 days.
+- Model estimate: Open-Meteo `daily=snowfall_sum`, `past_days=10`, each mountain's own timezone, per band and model. Its days start an hour early, since hourly snowfall is stamped at the hour's end. That doesn't matter for an estimate.
+- The list needs one number per period (`recent`), and the API picks its source. Previous 5 and 6-10 days: the station's gains if it is within 10 miles and has all five days, else the models' `agreed` at the summit. Last 24 h: the station's 24 h depth change, never below 0, if its reading is under 6 h old, else the models' last 24 hours from the stored forecast. The page says "measured" or "estimated".
+- A station that shows under 1" while every available model shows at least 4" doesn't count for that day or for the last 24 h. On 2026-12-30 Palisades' station lost 10" during a storm that left 13-21" at its neighbors, probably from wind or a sensor fault.
+- The previous 5 days are whole days, so yesterday overlaps the last 24 h.
+- `GET /v2/mountains` works out past dates once per timezone. Doing it per mountain used most of the CPU limit.
 
 ## Refresh jobs (every 10 min each)
 
 - `runForecastRefresh` (`*/10 * * * *`) loads forecasts. `runSnowRefresh` (`3-59/10 * * * *`) loads station conditions and past snowfall. They are separate cron triggers so each gets its own 10 ms of CPU. The app uses 4 of the free plan's 5 triggers.
 - Forecasts, conditions and past snowfall are separate queues, each with its own table, so one failure doesn't hold up the others.
-- Each queue takes the 3 mountains with the oldest `last_attempt_at` whose data is over 3 h old. At most two Open-Meteo requests (9 locations each) and one SNOTEL request per run. That keeps up with 54 mountains.
+- Each queue takes the 3 mountains with the oldest `last_attempt_at` whose data is over 3 h old. A forecast run makes two Open-Meteo requests; a snow run makes one, plus two to SNOTEL. That keeps up with 54 mountains.
 - Set `last_attempt_at` before fetching, so a bad mountain or a killed run can't block the queue. A failed fetch keeps the previous data. Retry a failed mountain no sooner than 30 min.
 - A station with no reading in 24 h has its conditions cleared. The API hides conditions older than 48 h.
 - Workers share outbound IPs, so Open-Meteo may answer 429 because of other tenants. Treat it as a normal failure and log it.
-- SNOTEL: `https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data`, elements `SNWD,WTEQ,TOBS`, `duration=HOURLY`, 8 days back. Dates are in the station's fixed offset, no DST: UTC-9 in Alaska, UTC-8 everywhere else. The data endpoint doesn't return it. Values can be missing or null; use the latest non-null within 24 h. 24 h/7 d changes compare to the reading nearest that time within ±3 h, else null.
+- SNOTEL: `https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data`, `duration=HOURLY`: `SNWD` for 12 days, `WTEQ,TOBS` for 2. Dates are in the station's fixed offset, no DST: UTC-9 in Alaska, UTC-8 everywhere else. The data endpoint doesn't return it. Values can be missing or null; use the latest non-null within 24 h. 24 h/7 d changes compare to the reading nearest that time within ±3 h, else null.
 - Depth sensors sometimes report several feet too much for an hour. A depth more than 10" from the median of the five readings before it counts as missing. A real jump that big shows after three readings.
 
 ## Alerts job (every 10 min from :05)
@@ -99,8 +103,8 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 | Method and path | Auth | Returns |
 |---|---|---|
 | GET `/config` | - | `AppConfig` |
-| GET `/mountains` | - | `MountainSummary[]` |
-| GET `/mountains/:id` | - | `MountainDetail`, 404 `not_found` |
+| GET `/v2/mountains` | - | `MountainSummary[]` |
+| GET `/v2/mountains/:id` | - | `MountainDetail`, 404 `not_found` |
 | POST `/join` `{inviteCode, displayName, timezone}` | - | 201 `Me`, or 200 with the current member if this device is already in; 403 `bad_code`; 429 `too_many_attempts`; 503 `join_closed` |
 | GET `/me` | yes | `Me`, 401 `unauthenticated` |
 | PATCH `/me` `{displayName?, timezone?, digestEnabled?}` | yes | `Me` |
@@ -127,7 +131,8 @@ The two mountain routes send `Cache-Control: public, max-age=300`. An answer fro
 - Notifications must be requested from a tap. Handle: unsupported, iOS not installed (show Add to Home Screen steps), denied, granted, no VAPID key.
 - On open, re-sync an existing subscription to the server, since browsers rotate them. If a later check fails, a device that was on still shows as on. If notifications are blocked or off on this device, the mountain page and digest card say so, even while the server still has the device.
 - Tapping a notification always takes the open window to its page. The service worker can't see which page the app is showing.
-- `sw.js` is hand-written: push, notificationclick, and an offline fallback that shows the last-loaded forecast with its age. Network first for navigation and GET `/api/mountains*`, falling back after 5 s, or on a failure or any unusable answer except 404; never cache `/api/me`, `/api/ski-days` or non-GET. Raise its `VERSION` when the shape of a `/mountains` response changes, so old copies can't break the new app.
+- Forecast paths carry a version, raised whenever the answer's shape changes. Browsers and older service workers can hold the previous answer, and an app left open keeps its old code; with a new path neither gets data it can't read.
+- `sw.js` is hand-written: push, notificationclick, and an offline fallback that shows the last-loaded forecast with its age. Network first for navigation and GET `/api/v*/mountains*`, falling back after 5 s, or on a failure or any unusable answer except 404; never cache `/api/me`, `/api/ski-days` or non-GET. Raise its `VERSION` to drop everything older workers cached.
 - Phone first, usable one-handed, light and dark, visible focus that stays on a control while it saves, no meaning by color alone.
 
 ## Decisions
@@ -149,3 +154,5 @@ The two mountain routes send `Cache-Control: public, max-age=300`. An answer fro
 | 2026-12-29 | Mt. Baker uses Marten Ridge, not the slightly closer Wells Creek | Wells Creek's depth stayed flat while its snow water rose about 3" |
 | 2026-12-29 | Daily outlook with a 3/5/10-day control instead of 24/48/72 h | The old control only changed the headline and order, so it looked broken |
 | 2026-12-29 | Two cron triggers for refreshing | Ten days of forecast plus stations in one run would go over the CPU limit |
+| 2026-12-30 | One pannable timeline instead of the 3/5/10-day control | Friends want recent and coming snow side by side, as on OpenSnow |
+| 2026-12-30 | "Base depth" for the station's depth | It is the term skiers use. The mountain page names the station, since it isn't the resort's own number |

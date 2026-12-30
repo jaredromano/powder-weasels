@@ -32,10 +32,10 @@ const API_MODEL: Record<ModelId, string> = { gfs: 'gfs_seamless', ecmwf: 'ecmwf_
 
 type Values = (time: number, model: ModelId) => number | null;
 
-/** One Open-Meteo location: 12 UTC days from yesterday, with the keys a real response has. */
+/** One Open-Meteo location: 13 UTC days from two days ago, with the keys a real response has. */
 export function openMeteoLocation(now: number, values: { snowCm?: Values; tempC?: Values; windKmh?: Values } = {}) {
-  const start = Math.floor(now / 86400) * 86400 - 86400;
-  const time = Array.from({ length: 12 * 24 }, (_, i) => start + i * 3600);
+  const start = Math.floor(now / 86400) * 86400 - 2 * 86400;
+  const time = Array.from({ length: 13 * 24 }, (_, i) => start + i * 3600);
   const hourly: Record<string, (number | null)[]> = { time };
   for (const model of MODELS) {
     const name = API_MODEL[model];

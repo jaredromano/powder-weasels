@@ -11,6 +11,7 @@ import {
   type Mountain,
   type MountainDetail,
   type MountainSummary,
+  type RecentSnow,
   type SnowRange,
   type WindowHours,
 } from '../../shared/types.ts';
@@ -27,18 +28,19 @@ import {
 import { fail } from '../lib/http.ts';
 import { localDays, type LocalDay } from '../lib/local-days.ts';
 import type { StoredConditions } from '../lib/snotel.ts';
-import { PAST_DAYS, pastWeek, type StoredHistory, toPastDays } from '../lib/snow-history.ts';
+import { hasNearStation, PAST_DAYS, pastGroups, stationMissedSnow, type StoredHistory, toPastDays } from '../lib/snow-history.ts';
 
 // During a long SNOTEL outage, old readings would otherwise pass for current conditions.
 const CONDITIONS_MAX_AGE = 48 * 3600;
-// Today's gain only counts snow up to the latest depth reading, so an old one would miss most of the day.
-const GAIN_TODAY_MAX_AGE = 6 * 3600;
+// Gains for today and the last 24 hours end at the latest depth reading, so an old one would miss too much.
+const GAIN_MAX_AGE = 6 * 3600;
 
 type Outlook = NonNullable<MountainSummary['outlook']>;
 
 export const forecastRoutes = new Hono<AppEnv>();
 
-forecastRoutes.get('/mountains', async (c) => {
+// Raise the version when the answer's shape changes: phones may still hold a copy of the old one.
+forecastRoutes.get('/v2/mountains', async (c) => {
   const now = Math.floor(Date.now() / 1000);
   // SQLite pulls out the summit snowfall, so the Worker doesn't spend its CPU limit parsing every full forecast.
   const [forecasts, conditions, histories] = await c.env.DB.batch([
@@ -86,6 +88,7 @@ forecastRoutes.get('/mountains', async (c) => {
         now,
         row?.fetched_at,
         snow ? toOutlook(snow, row.start_hour, days, now) : null,
+        snow ? last24h(snow, row.start_hour, now) : null,
         conditionRows.get(mountain.id),
         historyRows.get(mountain.id),
         pastDates,
@@ -94,7 +97,7 @@ forecastRoutes.get('/mountains', async (c) => {
   );
 });
 
-forecastRoutes.get('/mountains/:id', async (c) => {
+forecastRoutes.get('/v2/mountains/:id', async (c) => {
   const mountain = MOUNTAINS_BY_ID.get(c.req.param('id'));
   if (!mountain) return fail(c, 404, 'not_found', 'Mountain not found.');
 
@@ -119,7 +122,7 @@ forecastRoutes.get('/mountains/:id', async (c) => {
   const history = historyJson ? (JSON.parse(historyJson) as StoredHistory) : null;
   // After midnight, the stored gain is yesterday's until the next refresh.
   const hasGainToday =
-    conditions?.gainToday?.date === today.date && now - Date.parse(conditions.observedAt) / 1000 <= GAIN_TODAY_MAX_AGE;
+    conditions?.gainToday?.date === today.date && now - Date.parse(conditions.observedAt) / 1000 <= GAIN_MAX_AGE;
   cachePublicly(c);
   return c.json<MountainDetail>({
     ...summary(
@@ -127,6 +130,7 @@ forecastRoutes.get('/mountains/:id', async (c) => {
       now,
       forecast?.fetchedAt,
       outlooks?.summit ?? null,
+      data ? last24h(data.snowIn.summit, data.startHour, now) : null,
       conditions,
       history ? { dates: history.dates, summit: history.snowIn.summit } : undefined,
       pastDates,
@@ -167,28 +171,39 @@ function toOutlook(snow: HourlyByModel, startHour: number, days: LocalDay[], now
     rangeOf(snow, startHour, first === 1 ? now : days[first - 1]!.start, days[last - 1]!.end);
   return {
     days: days.map(({ date }, i) => ({ date, snow: range(i + 1, i + 1) })),
-    totals: { days1to3: range(1, 3), days1to5: range(1, 5), days6to10: range(6, 10) },
+    totals: { days1to5: range(1, 5), days6to10: range(6, 10) },
   };
 }
+
+const last24h = (snow: HourlyByModel, startHour: number, now: number) =>
+  rangeOf(snow, startHour, now - 24 * 3600, now);
 
 function summary(
   mountain: Mountain,
   now: number,
   fetchedAt: number | undefined,
   outlook: Outlook | null,
+  models24h: SnowRange | null,
   stored: StoredConditions | undefined,
   history: { dates: string[]; summit: HourlyByModel } | undefined,
   pastDates: string[],
 ): MountainSummary {
   const { gainsIn, gainToday, ...conditions } = stored ?? {};
   const observedAt = stored ? Date.parse(stored.observedAt) / 1000 : 0;
+  const measured = hasNearStation(mountain) && now - observedAt <= GAIN_MAX_AGE ? stored?.depthChange24hIn : null;
+  const recent24h: RecentSnow['last24h'] =
+    measured != null && !stationMissedSnow(measured, models24h)
+      ? { amountIn: Math.max(0, measured), source: 'station' }
+      : models24h?.agreed != null
+        ? { amountIn: models24h.agreed, source: 'models' }
+        : null;
   return {
     mountain,
     forecastAt: fetchedAt ? new Date(fetchedAt * 1000).toISOString() : null,
     stale: !fetchedAt || now - fetchedAt > STALE_AFTER_HOURS * 3600,
     outlook,
     conditions: stored && now - observedAt <= CONDITIONS_MAX_AGE ? (conditions as Conditions) : null,
-    pastWeek: pastWeek(mountain, pastDates, history ?? null, gainsIn),
+    recent: { last24h: recent24h, groups: pastGroups(mountain, pastDates, history ?? null, gainsIn) },
   };
 }
 

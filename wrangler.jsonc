@@ -12,8 +12,8 @@
     {
       "binding": "DB",
       "database_name": "powder-weasels",
-      // Replace after `npx wrangler d1 create powder-weasels` (docs/DEPLOY.md)
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // The live database. To deploy to another account, replace it (docs/DEPLOY.md).
+      "database_id": "db0ae3fc-2bb4-40ae-bf8e-b8441921165f",
       "migrations_dir": "migrations"
     }
   ],

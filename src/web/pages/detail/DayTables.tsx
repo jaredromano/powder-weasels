@@ -94,7 +94,7 @@ export function DailyWeather({ days, mountain }: { days: DayForecast[]; mountain
   );
 }
 
-/** What fell today and on each of the last seven whole days: measured at the station, and calculated by the models. */
+/** What fell today and on each of the last ten whole days: measured at the station, and calculated by the models. */
 export function PastSnow({
   todaySoFar,
   days,
@@ -123,16 +123,16 @@ export function PastSnow({
   };
   return (
     <section aria-labelledby="past-title">
-      <h2 id="past-title">Today and the last 7 days</h2>
+      <h2 id="past-title">Past 10 days</h2>
       <DayTable
-        caption={`Snowfall, with models at the ${BAND_NAMES[band]}`}
-        heads={[...(snotel ? ['Station gain'] : []), 'Models', 'Model range']}
+        caption={`Snowfall, estimated at the ${BAND_NAMES[band]}`}
+        heads={[...(snotel ? ['Measured'] : []), 'Estimated', 'Range']}
         groups={[{ rows: [row(todaySoFar, 'Today so far'), ...days.map((d) => row(d, dayName(d.date, today, 'dated')))] }]}
       />
       <p className="hint">
         {snotel &&
-          `Station gain is how much deeper the snow got at ${snotel.name}, ${snotel.distanceMi.toFixed(1)} miles away. Snow settles, so more may have fallen. `}
-        Models are calculated, not measured.
+          `Measured is how much deeper the snow got at the ${snotel.name} station, ${snotel.distanceMi.toFixed(1)} miles away. Snow settles, so more may have fallen. `}
+        Estimated is what the weather models say fell.
       </p>
     </section>
   );

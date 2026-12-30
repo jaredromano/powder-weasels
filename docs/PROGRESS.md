@@ -15,12 +15,18 @@ Status: `todo`, `doing`, `built` (tests pass), `reviewed` (independent review do
 | 8 | Independent review and fixes | all | reviewed |
 | 9 | Past 7 days of snowfall, Ikon filter | `lib/snow-history`, `lib/snotel`, `ListPage`, `DayTables` | reviewed |
 | 10 | Ten-day daily outlook, 3/5/10-day control, today so far | `routes/forecast`, `jobs/refresh`, `ListPage`, `detail/` | reviewed |
+| 11 | Timeline with ten past days and the last 24 h, skier wording | `ListPage`, `components/timeline`, `lib/snow-history`, clients | reviewed |
 
 ## Needs you
 
-- Cloudflare account, deployment and invite code: follow `docs/DEPLOY.md`
 - Optional Gemini API key
-- Test on a real iPhone and Android phone
+- Test on a real iPhone
+
+## Live since 2026-12-30
+
+- https://powder-weasels.roma-apps.workers.dev, on the free plan, with its D1 database, four timed jobs and secrets.
+- Joining and a test notification worked on a real phone.
+- The first forecast runs used 11-22 ms of CPU, over the 10 ms limit, but all finished. Requests are smaller since the timeline change; measure again after deploying it.
 
 ## Verified on 2026-12-29
 
@@ -46,10 +52,9 @@ Went through every page on phone, tablet and desktop sizes, light and dark. Fixe
 
 Not tested yet:
 
-- Nothing has been deployed: remote migrations, real cron triggers and free-plan CPU time are unproven.
-- CPU time was only measured on a laptop in Node, outside the Workers runtime and without cold starts. The free limit is 10 ms. `GET /mountains` took about 6.5 ms, a forecast refresh 5, a snow refresh 3 and an alert run with nothing to send 6-7.
+- CPU time of the timeline version on Cloudflare. On a laptop, the smaller requests took a forecast refresh from about 5.3 to 4.6 ms, but `GET /mountains` rose from 5 to 6.5 ms. Measure both after deploying. If runs fail with "exceeded CPU", refresh 2 mountains per run.
 - Alert and digest runs that send to 8 devices are the likeliest to go over: 17 and 11-13 ms in the same test. Most of that is encryption, which Node may overstate. Look for "exceeded CPU" after deploying; `docs/DEPLOY.md` says what to lower.
-- iPhone and Android install, permission and delivery need real phones; iPhone steps come from published descriptions.
+- iPhone install, permission and delivery need a real phone; the steps come from published descriptions.
 - Gemini text has only been tested against fake responses.
 - Screen readers and high-contrast mode are untested.
 - The Steamboat and Crystal report links block automated checks; open them once by hand.
@@ -59,11 +64,14 @@ Known limits:
 - Elevation changes only rain or snow and snow density, so favored summits can get more than shown.
 - Several snow stations are a poor match: Whitefish's is 19 mi away, Buttermilk's 17 mi, Snowbasin's 14 mi, Aspen Mountain's 12 mi, and Sun Valley's sits near the base.
 - Mammoth, Stowe and Whistler have no snow station.
-- From a mountain's midnight until its next refresh, up to about 3 h, day 10 and the days 6-10 total have no data. Its 7-day snowfall comes from the models, because yesterday's station gain isn't in yet.
+- From a mountain's midnight until its next refresh, up to about 3 h, day 10 and the days 6-10 total have no data. Its previous 5 days come from the models, because yesterday's station gain isn't in yet.
 - Day 10 often rests on two models, because GEM can end before that day is over. The range then says "2 models".
-- Bars in the list share one scale for the days shown, so their heights change with the number of days. The scale is a square root: twice the height means four times the snow.
+- Bars in the list share one square-root scale: twice the height means four times the snow.
 - Past snowfall is approximate: station gains miss snow that settled the same day, and models miss some mountain snow. Totals can differ by 2-3 times.
 - Snow depth can lag about three readings after a real jump of more than 10" in one reading, because such jumps are treated as sensor errors. An error lasting longer than that still shows.
+- Until a mountain's first refresh after the timeline update, up to about 3 h, its last 24 h and previous 6-10 days can be blank, and a faulty station's 0" isn't caught.
+- In the first hour after midnight on the day after clocks go forward, the last 24 h can have no estimate.
+- An app left open across an update keeps its old code. If the forecast path changed, it shows "Couldn't refresh" until it is reopened.
 - The Ikon list is for 2026-27 and needs a check each season.
 - One person on two devices counts as two members.
 - Members rejoin as a new person after 400 days, because the sign-in isn't renewed.

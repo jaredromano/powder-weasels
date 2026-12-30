@@ -4,15 +4,25 @@ import {
   type Band,
   type ModelId,
   type Mountain,
-  type MountainSummary,
   type PastDay,
+  type PastPeriod,
+  type RecentSnow,
+  type SnowRange,
 } from '../../shared/types.ts';
 import { rangeFrom } from './forecast-store.ts';
 import { getLocations, MODEL_NAMES } from './open-meteo.ts';
 
-export const PAST_DAYS = 7;
+export const PAST_DAYS = 10;
 // Farther stations often sit in another valley, so they don't speak for the mountain in the list.
 const NEAR_STATION_MI = 10;
+
+// Wind or a faulty sensor can hide a whole storm.
+const MISSED_SNOW_IN = 4;
+
+export const stationMissedSnow = (gainIn: number, models: SnowRange | null) =>
+  gainIn < 1 && models !== null && models.agreed !== null && models.low! >= MISSED_SNOW_IN;
+
+export const hasNearStation = ({ snotel }: Mountain) => snotel !== null && snotel.distanceMi <= NEAR_STATION_MI;
 
 type DailyByModel = Record<ModelId, (number | null)[]>;
 
@@ -74,28 +84,36 @@ export function toPastDays(dates: string[], history: StoredHistory | null, gains
   });
 }
 
-/** One number for the list: the nearby station if it has every day, else the models at the summit. */
-export function pastWeek(
+export function pastGroups(
   mountain: Mountain,
   dates: string[],
   history: { dates: string[]; summit: DailyByModel } | null,
   gains: StationGains | undefined,
-): MountainSummary['pastWeek'] {
-  if (mountain.snotel && mountain.snotel.distanceMi <= NEAR_STATION_MI) {
-    const amountIn = sum(dates.map((date) => gains?.[date]));
-    if (amountIn !== null) return { amountIn, source: 'station' };
-  }
-  if (!history) return null;
-  const indexes = dates.map((date) => history.dates.indexOf(date));
-  const { agreed } = rangeFrom(byModel((m) => sum(indexes.map((i) => history.summit[m][i]))));
-  return agreed === null ? null : { amountIn: agreed, source: 'models' };
+): RecentSnow['groups'] {
+  const nearGains = hasNearStation(mountain) ? gains : undefined;
+  const period = (group: string[]): PastPeriod => {
+    const indexes = group.map((date) => history?.dates.indexOf(date) ?? -1);
+    const models = (over: number[]) => rangeFrom(byModel((m) => sum(over.map((i) => history?.summit[m][i]))));
+    const estimates = indexes.map((i) => models([i]));
+    const measured = group.map((date, i) => {
+      const gainIn = nearGains?.[date];
+      return gainIn === undefined || stationMissedSnow(gainIn, estimates[i]!) ? null : gainIn;
+    });
+    const measuredTotal = sum(measured);
+    const [source, totalIn, amounts] =
+      measuredTotal !== null
+        ? (['station', measuredTotal, measured] as const)
+        : (['models', models(indexes).agreed, estimates.map((e) => e.agreed)] as const);
+    return { source, totalIn, days: group.map((date, i) => ({ date, amountIn: amounts[i]! })) };
+  };
+  return { days1to5: period(dates.slice(-5)), days6to10: period(dates.slice(-10, -5)) };
 }
 
 function byModel<T>(value: (model: ModelId) => T): Record<ModelId, T> {
   return Object.fromEntries(MODELS.map((m) => [m, value(m)])) as Record<ModelId, T>;
 }
 
-/** Null if any day is missing, since a partial total reads as a dry week. */
+/** Null if any day is missing, since a partial total reads as a dry spell. */
 function sum(values: (number | null | undefined)[]): number | null {
   let total = 0;
   for (const value of values) {

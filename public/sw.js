@@ -1,13 +1,13 @@
 // Push notifications, plus an offline copy of the app and the last forecasts.
 // Raise the version to throw away what older workers cached.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL = `shell-${VERSION}`;
 const FORECASTS = `forecasts-${VERSION}`;
 
 // With one bar on a chairlift, a saved forecast now beats a fresh one later.
 const SLOW_MS = 5000;
 
-const FORECAST_PATH = /^\/api\/mountains(\/[a-z0-9-]+)?$/;
+const FORECAST_PATH = /^\/api\/v\d+\/mountains(\/[a-z0-9-]+)?$/;
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

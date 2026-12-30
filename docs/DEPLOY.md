@@ -30,7 +30,7 @@ If it offers to update the configuration file, say no. Copy the `database_id` it
 notepad wrangler.jsonc
 ```
 
-Replace `00000000-0000-0000-0000-000000000000` with your id, keep the quotation marks, and save. Then create the tables, answering yes when asked:
+Replace the `database_id` value with your id, keep the quotation marks, and save. Then create the tables, answering yes when asked:
 
 ```powershell
 npm run db:migrate:remote

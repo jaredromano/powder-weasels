@@ -19,6 +19,14 @@ function Pile({ range, height }: { range: SnowRange; height: BarHeight }) {
   );
 }
 
+export function PastBar({ amountIn, height }: { amountIn: number; height: BarHeight }) {
+  return (
+    <div className="pile" aria-hidden="true">
+      {amountIn >= 0.05 && <div className="pile-past" style={{ height: `${height(amountIn)}%` }} />}
+    </div>
+  );
+}
+
 /** Hidden from screen readers: callers give the day's full text. */
 export function DayColumn({ range, height, name }: { range: SnowRange; height: BarHeight; name: string }) {
   const { amount } = rangeText(range);
@@ -60,9 +68,14 @@ export function GroupTotal({ range }: { range: SnowRange }) {
   );
 }
 
-export function PileKey({ title = 'Forecast by' }: { title?: string }) {
+export function PileKey({ title = 'Forecast by', past = false }: { title?: string; past?: boolean }) {
   return (
     <p className="pile-key">
+      {past && (
+        <span>
+          <i className="key-past" /> Past snow
+        </span>
+      )}
       <span>{title}</span>
       <span>
         <i className="key-all" /> all

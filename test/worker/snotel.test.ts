@@ -17,7 +17,7 @@ afterEach(() => {
 type Values = [date: string, value: number | null | undefined][];
 
 async function conditions(elements: Record<string, Values>, now = NOW) {
-  upstream.mockResolvedValue(
+  upstream.mockImplementation(async () =>
     Response.json([
       {
         stationTriplet: station.triplet,
@@ -32,7 +32,7 @@ async function conditions(elements: Record<string, Values>, now = NOW) {
 }
 
 it('reads a recorded response', async () => {
-  upstream.mockResolvedValue(Response.json(fixture));
+  upstream.mockImplementation(async () => Response.json(fixture));
   expect((await fetchConditions([alta], NOW)).get('a')).toEqual({
     stationName: 'Snowbird',
     stationElevationFt: 9177,
@@ -53,7 +53,7 @@ it('reads station time as a fixed offset, also in summer and in Alaska', async (
   expect(summer!.observedAt).toBe('2027-07-01T08:00:00.000Z');
 
   const alaska = mountain('ak', { snotel: { ...station, triplet: '1001:AK:SNTL' } });
-  upstream.mockResolvedValue(Response.json([{ ...fixture[0], stationTriplet: alaska.snotel!.triplet }]));
+  upstream.mockImplementation(async () => Response.json([{ ...fixture[0], stationTriplet: alaska.snotel!.triplet }]));
   const result = await fetchConditions([alaska], NOW + 3600);
   expect(result.get('ak')!.observedAt).toBe('2026-12-29T23:00:00.000Z');
 });
@@ -164,7 +164,7 @@ it('ignores readings older than 24 hours or in the future', async () => {
 });
 
 it('reports a station missing from the response as null', async () => {
-  upstream.mockResolvedValue(Response.json(fixture));
+  upstream.mockImplementation(async () => Response.json(fixture));
   const other = mountain('b', { snotel: { ...station, triplet: '1:CO:SNTL' } });
   const neighbor = mountain('c');
   const result = await fetchConditions([alta, other, neighbor], NOW);
@@ -178,6 +178,23 @@ it.each([
   ['malformed JSON', () => new Response('[{')],
   ['a server error', () => new Response('down', { status: 503 })],
 ])('rejects %s', async (_, response) => {
-  upstream.mockResolvedValue(response());
+  upstream.mockImplementation(async () => response());
   await expect(fetchConditions([alta], NOW)).rejects.toThrow();
+});
+
+it('asks for twelve days of depth but only two of the rest', async () => {
+  upstream.mockImplementation(async () => Response.json(fixture));
+  await fetchConditions([alta], NOW);
+  const asked = upstream.mock.calls.map(([url]) => new URL(String(url)).searchParams);
+  expect(asked.map((p) => [p.get('elements'), p.get('beginDate')])).toEqual([
+    ['SNWD', '2026-12-17 22:40'],
+    ['WTEQ,TOBS', '2026-12-27 22:40'],
+  ]);
+});
+
+it('measures ten whole days', async () => {
+  const SNWD: Values = Array.from({ length: 12 }, (_, i) => [`2026-12-${17 + i} 23:00`, 20 + i]);
+  const { gainsIn } = (await conditions({ SNWD: [...SNWD, ['2026-12-29 14:00', 31]] }))!;
+  expect(Object.keys(gainsIn)).toHaveLength(10);
+  expect(gainsIn).toMatchObject({ '2026-12-19': 1, '2026-12-28': 1 });
 });

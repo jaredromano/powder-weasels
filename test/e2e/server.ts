@@ -41,7 +41,7 @@ function byModel(hourly: (perHour: number) => number[]) {
 
 function seedSql(): string {
   const forecasts = MOUNTAINS.filter((m) => m.id !== NO_FORECAST).map((m) => {
-    const days = localDays(m.timezone, now, FORECAST_DAYS);
+    const days = localDays(m.timezone, now, FORECAST_DAYS + 1, -1);
     const startHour = days[0]!.start;
     const hours = (days.at(-1)!.end - startHour) / 3600;
     const every = (value: number) => Array<number>(hours).fill(value);
@@ -52,7 +52,7 @@ function seedSql(): string {
       m.id === SNOWY
         ? byModel((perHour) => during(hourNow, hourNow + 48 * 3600, perHour))
         : m.id === SNOWY_LATER
-          ? byModel((perHour) => during(days[6]!.start, days[7]!.end, perHour))
+          ? byModel((perHour) => during(days[7]!.start, days[8]!.end, perHour))
           : { gfs: every(0), ecmwf: every(0), gem: every(0) };
     const data = {
       startHour,
@@ -66,7 +66,7 @@ function seedSql(): string {
   });
   const { snotel } = MOUNTAINS.find((m) => m.id === SNOWY)!;
   const today = localDays('America/Denver', now, 1)[0]!.date;
-  const past = localDays('America/Denver', now, 7, -7).map((d) => d.date);
+  const past = localDays('America/Denver', now, 10, -10).map((d) => d.date);
   const conditions = {
     stationName: snotel!.name,
     stationElevationFt: snotel!.elevationFt,
@@ -77,7 +77,7 @@ function seedSql(): string {
     depthChange7dIn: 11,
     sweIn: 18.4,
     tempF: 19,
-    gainsIn: Object.fromEntries(past.map((date, i) => [date, i === 6 ? 9 : 0])),
+    gainsIn: Object.fromEntries(past.map((date, i) => [date, i === 9 ? 9 : 0])),
     gainToday: { date: today, gainIn: 3 },
   };
   return [
@@ -90,8 +90,8 @@ function seedSql(): string {
 
 function historySql(id: string, perDay: number): string {
   const { timezone } = MOUNTAINS.find((m) => m.id === id)!;
-  const dates = localDays(timezone, now, 8, -7).map((d) => d.date);
-  const daily = (value: number) => dates.map((_, i) => (i < 7 ? value : 0));
+  const dates = localDays(timezone, now, 11, -10).map((d) => d.date);
+  const daily = (value: number) => dates.map((_, i) => (i < 10 ? value : 0));
   const snow = { gfs: daily(perDay * 2), ecmwf: daily(perDay), gem: daily(perDay / 2) };
   const history = { dates, snowIn: { base: snow, mid: snow, summit: snow } };
   return `INSERT INTO snow_history VALUES ('${id}', ${now}, ${now}, '${JSON.stringify(history)}');`;

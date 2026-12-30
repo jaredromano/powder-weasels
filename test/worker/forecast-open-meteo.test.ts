@@ -5,7 +5,7 @@ import fixture from './fixtures/open-meteo.json';
 import { mountain, openMeteoLocation, utc } from './forecast-helpers.ts';
 
 const NOW = utc('2026-12-29T18:20:00Z');
-const MIDNIGHT = utc('2026-12-29T07:00:00Z'); // Denver
+const MIDNIGHT = utc('2026-12-28T07:00:00Z'); // Yesterday in Denver
 const HOUR = 3600;
 const upstream = vi.fn<typeof fetch>();
 
@@ -19,7 +19,11 @@ afterEach(() => {
   upstream.mockReset();
 });
 
-const respond = (body: unknown) => upstream.mockResolvedValue(Response.json(body));
+/** The weather request asks for each mountain's summit only, which is every third location. */
+const respond = (body: unknown[]) =>
+  upstream.mockImplementation(async (url) =>
+    Response.json(new URL(String(url)).searchParams.get('hourly') === 'snowfall' ? body : body.filter((_, i) => i % 3 === 2)),
+  );
 const threeBands = (location: ReturnType<typeof openMeteoLocation>) => [location, location, location];
 
 it('asks for every band at its own elevation in metres, for hours covering every local day', async () => {
@@ -28,9 +32,12 @@ it('asks for every band at its own elevation in metres, for hours covering every
   const params = new URL(String(upstream.mock.calls[0]![0])).searchParams;
   expect(params.get('latitude')).toBe('40.5,40.5,40.5,39,39,39');
   expect(params.get('elevation')).toBe('2438,2896,3353,305,610,914');
-  expect(params.get('start_hour')).toBe('2026-12-29T05:00');
+  expect(params.get('start_hour')).toBe('2026-12-28T05:00');
   expect(params.get('end_hour')).toBe('2027-01-08T07:00');
-  expect(upstream).toHaveBeenCalledTimes(1);
+  const weather = new URL(String(upstream.mock.calls[1]![0])).searchParams;
+  expect(weather.get('elevation')).toBe('3353,914');
+  expect(weather.get('hourly')).toBe('temperature_2m,wind_speed_10m,freezing_level_height');
+  expect(upstream).toHaveBeenCalledTimes(2);
 });
 
 it('moves snowfall to the hour it fell in and leaves instant readings on their stamp', async () => {
@@ -53,11 +60,11 @@ it('moves snowfall to the hour it fell in and leaves instant readings on their s
 });
 
 it.each([
-  ['winter', '2026-12-29T18:20:00Z', 240],
-  ['late evening, when UTC is a day ahead', '2026-12-30T06:59:00Z', 240],
-  ['spring DST', '2027-03-12T18:00:00Z', 239],
-  ['autumn DST', '2027-11-05T18:00:00Z', 241],
-])('stores ten whole local days: %s', async (_, iso, hours) => {
+  ['winter', '2026-12-29T18:20:00Z', 264],
+  ['late evening, when UTC is a day ahead', '2026-12-30T06:59:00Z', 264],
+  ['spring DST', '2027-03-12T18:00:00Z', 263],
+  ['autumn DST', '2027-11-05T18:00:00Z', 265],
+])('stores yesterday and ten more local days: %s', async (_, iso, hours) => {
   respond(threeBands(openMeteoLocation(utc(iso), { snowCm: () => 2.54 })));
   const data = (await fetchForecasts([mountain('a')], utc(iso))).get('a')!;
   expect(data.snowIn.summit.gfs).toHaveLength(hours);
@@ -99,6 +106,13 @@ it.each([
   ['an HTML page', () => new Response('<html>')],
   ['a 429', () => Response.json({ error: true, reason: 'limit' }, { status: 429 })],
 ])('rejects %s', async (_, response) => {
-  upstream.mockResolvedValue(response());
+  upstream.mockImplementation(async () => response());
   await expect(fetchForecasts([mountain('a')], NOW)).rejects.toThrow();
+});
+
+it('gives each mountain its own weather', async () => {
+  const at = (temp: number) => openMeteoLocation(NOW, { tempC: () => temp });
+  respond([...threeBands(at(0)), ...threeBands(at(10))]);
+  const forecasts = await fetchForecasts([mountain('a'), mountain('b')], NOW);
+  expect(['a', 'b'].map((id) => forecasts.get(id)!.summitTempF.gfs[0])).toEqual([32, 50]);
 });

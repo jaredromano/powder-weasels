@@ -21,12 +21,14 @@ test('anyone can browse forecasts without joining', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('12″ at Snowbird in the next 5 days');
   await expect(row(page, 'Snowbird')).toContainText('Next 5 days: 12″, models range from 6″ to 24″.');
-  await expect(row(page, 'Snowbird')).toContainText('64″ deep');
-  await expect(row(page, 'Snowbird')).toContainText('9″ past 7 days');
+  await expect(row(page, 'Snowbird')).toContainText('64″ base depth');
+  await expect(row(page, 'Snowbird')).toContainText('Previous 5 days: 9″ measured.');
+  await expect(row(page, 'Snowbird')).toContainText('Previous 6–10 days: 0″ measured.');
+  await expect(row(page, 'Snowbird')).toContainText('Last 24 h: 5″ measured.');
   await expect(row(page, 'Mt. Baker')).toContainText('Old forecast, 20 h ago');
   await expect(row(page, 'Taos Ski Valley')).toContainText('No forecast yet');
-  await expect(row(page, 'Mammoth Mountain')).toContainText('~About 7″ past 7 days');
-  await expect(row(page, 'Stowe')).toContainText('No snow station <1″ past 7 days');
+  await expect(row(page, 'Mammoth Mountain')).toContainText('Previous 6–10 days: 5″ estimated.');
+  await expect(row(page, 'Stowe')).toContainText('Previous 5 days: <1″ estimated.');
 
   await page.getByRole('link', { name: 'Snowbird', exact: true }).click();
   await expect(page.getByText('12″ at the summit in the next 5 days')).toBeVisible();
@@ -35,8 +37,8 @@ test('anyone can browse forecasts without joining', async ({ page }) => {
   await expect(outlook.getByRole('button').nth(1)).toHaveAccessibleName(/: 6″, models range from 3″ to 12″$/);
   await outlook.getByText('Base', { exact: true }).click();
   await expect(page.getByText('12″ at the base in the next 5 days')).toBeVisible();
-  const past = page.getByRole('region', { name: 'Today and the last 7 days' });
-  await expect(past.getByRole('row')).toHaveCount(9);
+  const past = page.getByRole('region', { name: 'Past 10 days' });
+  await expect(past.getByRole('row')).toHaveCount(12);
   await expect(past.getByRole('row').nth(1)).toContainText('Today so far3″');
   await expect(past.getByRole('row').nth(2)).toContainText('9″1″<1–2″');
   await expect(page.getByRole('link', { name: 'Join to get storm alerts' })).toBeVisible();
@@ -44,31 +46,83 @@ test('anyone can browse forecasts without joining', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('the number of days changes every row, the order and the headline, and is remembered', async ({ page }) => {
-  await page.goto('/');
-  const daysIn = (mountain: string) => row(page, mountain).locator('.day');
-  const first = page.locator('.snow-rows > li').first();
-  await expect(daysIn('Snowbird')).toHaveCount(5);
-  await expect(first).toContainText('Snowbird');
+const scrolled = (page: Page) => page.locator('.timeline-rows').evaluate((el) => Math.round(el.scrollLeft));
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
-  await page.getByText('3 days', { exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('12″ at Snowbird in the next 3 days');
-  await expect(daysIn('Snowbird')).toHaveCount(3);
-  await expect(daysIn('Vail')).toHaveCount(3);
-  await expect(row(page, 'Snowbird')).toContainText('Next 3 days: 12″');
+test('the list opens on the last 24 hours and every row pans together', async ({ page }) => {
+  for (const [width, fits] of [[375, true], [360, true], [320, false]] as const) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto('/');
+    const box = (await row(page, 'Vail').locator('.last-day').boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(2);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    if (fits) {
+      const periods = await row(page, 'Vail').locator('.period').evaluateAll((all) => all.map((el) => el.getBoundingClientRect()));
+      expect(periods[1]!.left).toBeGreaterThanOrEqual(15);
+      expect(periods[3]!.right).toBeLessThanOrEqual(width - 15);
+    }
+  }
 
-  await page.getByText('10 days', { exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Most snow in 10 days: Alta');
-  await expect(first).toContainText('Alta');
-  await expect(first).toContainText('Next 5 days: 0″');
-  await expect(first).toContainText('Days 6–10, less certain: 12″, models range from 6″ to 24″.');
-  await expect(daysIn('Vail')).toHaveCount(10);
-
-  await page.reload();
-  await expect(page.getByRole('radio', { name: '10 days' })).toBeChecked();
+  await page.getByRole('button', { name: 'Later' }).click();
+  await expect(page.getByRole('button', { name: 'Later' })).toHaveAttribute('aria-disabled', 'true');
+  const end = await scrolled(page);
+  expect((await row(page, 'Vail').getByRole('link').boundingBox())!.x).toBeGreaterThanOrEqual(0);
   await page.getByRole('switch', { name: 'Ikon Pass mountains only' }).click();
-  await expect(daysIn('Alta')).toHaveCount(10);
-  await expect(row(page, 'Vail')).toHaveCount(0);
+  expect(await scrolled(page)).toBe(end);
+
+  await page.getByRole('button', { name: 'Earlier' }).click();
+  await expect.poll(() => scrolled(page)).toBe(Math.round(end / 2));
+  await page.getByRole('button', { name: 'Earlier' }).click();
+  await expect(page.getByRole('button', { name: 'Earlier' })).toHaveAttribute('aria-disabled', 'true');
+  expect(await scrolled(page)).toBe(0);
+});
+
+test('all twenty days fit a tablet without panning', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/');
+  await expect(row(page, 'Vail').locator('.period .day')).toHaveCount(20);
+  await expect(page.getByRole('button', { name: 'Later' })).toBeHidden();
+  expect(await page.locator('.timeline-rows').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test('every mountain names its columns, also when one is partly off screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/');
+  for (const mountain of ['Snowbird', 'Vail']) {
+    await expect(row(page, mountain).locator('.period-name')).toHaveText([
+      /^Previous 6–10 days/, /^Previous 5 days/, /^Last 24 h/, /^Next 5 days/, /^Days 6–10, less certain/,
+    ]);
+    const previous = row(page, mountain).locator('.period').nth(1).locator('p');
+    for (const line of await previous.all()) expect((await line.boundingBox())!.x).toBeGreaterThanOrEqual(15);
+  }
+});
+
+test('coming back from a mountain keeps the days and the place in the list', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Later' }).click();
+  await expect(page.getByRole('button', { name: 'Later' })).toHaveAttribute('aria-disabled', 'true');
+  const link = row(page, 'Vail').getByRole('link');
+  await link.scrollIntoViewIfNeeded();
+  const [days, top] = [await scrolled(page), (await link.boundingBox())!.y];
+  for (let i = 0; i < 2; i++) {
+    await link.click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Vail' })).toBeVisible();
+    await page.goBack();
+    await expect(link).toBeVisible();
+    await expect.poll(async () => Math.abs((await link.boundingBox())!.y - top)).toBeLessThan(2);
+    expect(await scrolled(page)).toBe(days);
+  }
+});
+
+test('tapping the days opens the mountain', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Later' }).click();
+  await expect(page.getByRole('button', { name: 'Later' })).toHaveAttribute('aria-disabled', 'true');
+  const box = (await row(page, 'Snowbird').locator('.period').last().boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByRole('heading', { level: 1, name: 'Snowbird' })).toBeVisible();
 });
 
 test('how far the models agree is said about the next 5 days', async ({ page }) => {
@@ -78,32 +132,19 @@ test('how far the models agree is said about the next 5 days', async ({ page }) 
   );
 });
 
-test('ten days fit the narrowest phones', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  await page.goto('/');
-  await page.getByText('10 days', { exact: true }).click();
-  await expect(row(page, 'Alta').locator('.day')).toHaveCount(10);
-  expect(await overflow()).toBeLessThanOrEqual(0);
-  await page.goto('/m/snowbird');
-  await expect(page.getByRole('region', { name: 'Next 10 days' })).toBeVisible();
-  expect(await overflow()).toBeLessThanOrEqual(0);
-});
-
-test('ten days fit a phone with the page or its text enlarged', async ({ page }) => {
-  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+test('pages fit a phone with the page or its text enlarged', async ({ page }) => {
   await page.setViewportSize({ width: 288, height: 640 });
   await page.goto('/m/snowbird');
   await expect(page.getByRole('region', { name: 'Next 10 days' })).toBeVisible();
-  expect(await overflow()).toBeLessThanOrEqual(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.addStyleTag({ content: ':root { font-size: 150% }' });
-  expect(await overflow()).toBeLessThanOrEqual(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 
   await page.goto('/');
   await page.addStyleTag({ content: ':root { font-size: 200% }' });
-  await page.getByText('10 days', { exact: true }).click();
-  expect(await page.locator('.list-head .segmented > div').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await expect(row(page, 'Snowbird')).toBeVisible();
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
 test('the mountain page fits a phone with text at twice its size', async ({ page }) => {
@@ -118,26 +159,6 @@ test('the mountain page fits a phone with text at twice its size', async ({ page
   }
 });
 
-test('the days control keeps one line on tablets', async ({ page }) => {
-  await page.setViewportSize({ width: 768, height: 1024 });
-  await page.goto('/');
-  for (const days of ['3 days', '5 days', '10 days']) {
-    await page.getByText(days, { exact: true }).click();
-    expect((await page.locator('.list-head .segmented > div').boundingBox())!.height).toBeLessThan(46);
-  }
-});
-
-test('changing the days keeps the place in the list', async ({ page }) => {
-  await page.goto('/');
-  await page.getByText('10 days', { exact: true }).click();
-  await page.evaluate(() => window.scrollTo(0, 1500));
-  for (const days of ['3 days', '10 days', '5 days']) {
-    await page.getByText(days, { exact: true }).click();
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    expect(await page.evaluate(() => window.scrollY)).toBe(1500);
-  }
-});
-
 test('pages wait briefly for the sign-in check, so nothing moves under a finger', async ({ page }) => {
   let answer = true;
   await page.route('**/api/me', async (route) => {
@@ -146,7 +167,7 @@ test('pages wait briefly for the sign-in check, so nothing moves under a finger'
     await route.continue();
   });
   await page.goto('/');
-  await expect(page.locator('.list-head')).toBeVisible();
+  await expect(page.locator('.timeline')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Join' })).toBeVisible({ timeout: 1 });
 
   answer = false;
@@ -169,16 +190,16 @@ test('the notice about notifications being off appears with the page', async ({ 
   await expect(page.getByText("Notifications are off, so this alert can't reach you.")).toBeVisible({ timeout: 1 });
 });
 
-test('the sticky days control never covers the focused mountain', async ({ page }) => {
+test('the sticky header never covers the focused mountain', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
   await page.goto('/');
-  await page.getByText('10 days', { exact: true }).click();
   await page.locator('.row-link').nth(20).focus();
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press('Shift+Tab');
     const gap = await page.evaluate(
       () =>
         document.activeElement!.getBoundingClientRect().top -
-        document.querySelector('.list-head')!.getBoundingClientRect().bottom,
+        document.querySelector('.pan')!.getBoundingClientRect().bottom,
     );
     expect(gap).toBeGreaterThanOrEqual(0);
   }
@@ -503,7 +524,7 @@ test('the last forecast opens without a connection', async ({ page, baseURL }) =
   await page.reload();
   await expect.poll(() => page.evaluate(async () => [
     await caches.match('/').then(Boolean),
-    await caches.match('/api/mountains').then(Boolean),
+    await caches.match('/api/v2/mountains').then(Boolean),
   ])).toEqual([true, true]);
 
   server.closeAllConnections();
@@ -530,3 +551,12 @@ async function proxyTo(target: string): Promise<{ server: Server; origin: string
   await new Promise<void>((done) => server.listen(0, 'localhost', done));
   return { server, origin: `http://localhost:${(server.address() as AddressInfo).port}` };
 }
+
+test('an unreadable forecast shows a reload button instead of a blank page', async ({ page }) => {
+  await page.route('**/api/v2/mountains', (route) => route.fulfill({ json: [{ mountain: { id: 'old' } }] }));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
+  await page.unroute('**/api/v2/mountains');
+  await page.getByRole('button', { name: 'Reload' }).click();
+  await expect(row(page, 'Vail')).toBeVisible();
+});

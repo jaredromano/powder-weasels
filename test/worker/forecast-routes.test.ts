@@ -19,20 +19,20 @@ beforeEach(async () => {
 afterEach(() => void vi.useRealTimers());
 
 const get = (path: string) => forecastRoutes.request(path, {}, env);
-const totals = ({ days1to3, days1to5, days6to10 }: GroupTotals) => [days1to3.agreed, days1to5.agreed, days6to10.agreed];
-const detail = async () => (await (await get('/mountains/a')).json()) as MountainDetail;
+const totals = ({ days1to5, days6to10 }: GroupTotals) => [days1to5.agreed, days6to10.agreed];
+const detail = async () => (await (await get('/v2/mountains/a')).json()) as MountainDetail;
 
 const saveForecast = (data: StoredForecast, fetchedAt = NOW) =>
   env.DB.prepare('INSERT INTO forecasts (mountain_id, fetched_at, last_attempt_at, data_json) VALUES (?, ?, ?, ?)')
     .bind('a', fetchedAt, fetchedAt, JSON.stringify(data))
     .run();
-const saveConditions = (observedAt: number, gainsIn = {}, gainToday: { date: string; gainIn: number } | null = null) =>
+const saveConditions = (observedAt: number, gainsIn = {}, gainToday: { date: string; gainIn: number } | null = null, more = {}) =>
   env.DB.prepare('INSERT INTO conditions (mountain_id, fetched_at, last_attempt_at, data_json) VALUES (?, ?, ?, ?)')
-    .bind('a', NOW, NOW, JSON.stringify({ observedAt: new Date(observedAt * 1000).toISOString(), depthIn: 30, gainsIn, gainToday }))
+    .bind('a', NOW, NOW, JSON.stringify({ observedAt: new Date(observedAt * 1000).toISOString(), depthIn: 30, gainsIn, gainToday, ...more }))
     .run();
 
-const WEEK = ['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28'];
-const gains = (inches: number[]) => Object.fromEntries(inches.map((v, i) => [WEEK[i], v]));
+const PAST = Array.from({ length: 10 }, (_, i) => `2026-12-${19 + i}`);
+const gains = (inches: number[]) => Object.fromEntries(inches.map((v, i) => [PAST[i], v]));
 /** GFS gets these inches a day, ECMWF twice and GEM half, so GFS is the agreed amount. */
 const saveHistory = (inches: (number | null)[]) => {
   const daily = {
@@ -41,57 +41,92 @@ const saveHistory = (inches: (number | null)[]) => {
     gem: [...inches.map((v) => v && v / 2), 50],
   };
   return env.DB.prepare('INSERT INTO snow_history (mountain_id, fetched_at, last_attempt_at, data_json) VALUES (?, ?, ?, ?)')
-    .bind('a', NOW, NOW, JSON.stringify({ dates: [...WEEK, '2026-12-29'], snowIn: { base: daily, mid: daily, summit: daily } }))
+    .bind('a', NOW, NOW, JSON.stringify({ dates: [...PAST, '2026-12-29'], snowIn: { base: daily, mid: daily, summit: daily } }))
     .run();
 };
-const listed = async () => ((await (await get('/mountains')).json()) as MountainSummary[])[0]!;
+const listed = async () => ((await (await get('/v2/mountains')).json()) as MountainSummary[])[0]!;
 
-it('gives the last seven whole days, newest first, without today', async () => {
-  await saveHistory([0, 0, 0, 2, 4, 0, 1]);
-  await saveConditions(NOW - HOUR, gains([0, 0, 0, 5, 8, 0]));
+const replaceConditions = async (...args: Parameters<typeof saveConditions>) => {
+  await env.DB.prepare('DELETE FROM conditions').run();
+  await saveConditions(...args);
+};
+const groups = async () => {
+  const { days6to10, days1to5 } = (await listed()).recent.groups;
+  return [days6to10, days1to5].map(({ source, totalIn, days }) => [source, totalIn, days.map((d) => d.amountIn)]);
+};
+
+it('gives the last ten whole days, newest first, without today', async () => {
+  await saveHistory([1, 0, 0, 0, 0, 0, 2, 4, 0, 1]);
+  await saveConditions(NOW - HOUR, gains([3, 0, 0, 0, 0, 0, 5, 8, 0]));
   const { pastDays, conditions } = await detail();
-  expect(pastDays.map((d) => [d.date, d.estimate!.summit.agreed, d.stationGainIn])).toEqual([
-    ['2026-12-28', 1, null],
-    ['2026-12-27', 0, 0],
-    ['2026-12-26', 4, 8],
-    ['2026-12-25', 2, 5],
-    ['2026-12-24', 0, 0],
-    ['2026-12-23', 0, 0],
-    ['2026-12-22', 0, 0],
-  ]);
+  expect(pastDays.map((d) => d.date)).toEqual(PAST.toReversed());
+  expect(pastDays.map((d) => d.estimate!.summit.agreed)).toEqual([1, 0, 4, 2, 0, 0, 0, 0, 0, 1]);
+  expect(pastDays.map((d) => d.stationGainIn)).toEqual([null, 0, 8, 5, 0, 0, 0, 0, 0, 3]);
   expect(conditions).not.toHaveProperty('gainsIn');
   expect(conditions).not.toHaveProperty('gainToday');
 });
 
-it('sums the past week from a near station with every day, else from the models', async () => {
-  expect((await listed()).pastWeek).toBeNull();
-  await saveHistory([0, 0, 0, 2, 4, 0, 1]);
-  expect((await listed()).pastWeek).toEqual({ amountIn: 7, source: 'models' });
+it('takes each half from a near station with every day, else from the models', async () => {
+  expect(await groups()).toEqual(Array(2).fill(['models', null, Array(5).fill(null)]));
+  await saveHistory([1, 0, 0, 0, 2, 0, 2, 4, 0, 1]);
+  const models = [['models', 3, [1, 0, 0, 0, 2]], ['models', 7, [0, 2, 4, 0, 1]]];
+  expect(await groups()).toEqual(models);
 
-  await saveConditions(NOW - HOUR, gains([0, 0, 0, 5, 8, 0, 0]));
-  expect((await listed()).pastWeek).toEqual({ amountIn: 13, source: 'station' });
-  expect((await detail()).pastWeek).toEqual({ amountIn: 13, source: 'station' });
+  await saveConditions(NOW - HOUR, gains([3, 0, 0, 0, 1, 0, 5, 8, 0, 0]));
+  const station = [['station', 4, [3, 0, 0, 0, 1]], ['station', 13, [0, 5, 8, 0, 0]]];
+  expect(await groups()).toEqual(station);
+  expect((await listed()).recent.groups.days1to5.days.map((d) => d.date)).toEqual(PAST.slice(5));
+  expect((await detail()).recent).toEqual((await listed()).recent);
 
-  await env.DB.prepare('DELETE FROM conditions').run();
-  await saveConditions(NOW - HOUR, gains([0, 0, 0, 5, 8, 0]));
-  expect((await listed()).pastWeek).toEqual({ amountIn: 7, source: 'models' });
+  await replaceConditions(NOW - HOUR, gains([3, 0, 0, 0, 1, 0, 5, 8, 0]));
+  expect(await groups()).toEqual([station[0], models[1]]);
 });
 
-it("doesn't use a far station or an incomplete week for the total", async () => {
+it("doesn't use a far station or an incomplete half for the total", async () => {
   useCatalog([mountain('a', { snotel: FAR }), mountain('b')]);
-  await saveConditions(NOW - HOUR, gains([0, 0, 0, 5, 8, 0, 0]));
-  expect((await listed()).pastWeek).toBeNull();
-  await saveHistory([0, 0, 0, 2, null, 0, 1]);
-  expect((await listed()).pastWeek).toBeNull();
+  await saveConditions(NOW - HOUR, gains(Array(10).fill(5)), null, { depthChange24hIn: 5 });
+  expect((await listed()).recent.last24h).toBeNull();
+  await saveHistory([0, 0, 0, 0, 0, 0, 2, null, 0, 1]);
+  expect(await groups()).toEqual([['models', 0, [0, 0, 0, 0, 0]], ['models', null, [0, 2, null, 0, 1]]]);
   useCatalog([mountain('a'), mountain('b')]);
+});
+
+it('distrusts a station that shows nothing on a day every model has real snow', async () => {
+  // GEM has half the agreed amount.
+  await saveHistory([8, 0, 0, 0, 0, 7.8, 0, 0, 0, 0]);
+  await saveConditions(NOW - HOUR, gains(Array(10).fill(0)));
+  expect(await groups()).toEqual([['models', 8, [8, 0, 0, 0, 0]], ['station', 0, [0, 0, 0, 0, 0]]]);
+  await replaceConditions(NOW - HOUR, gains([1, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  expect((await groups())[0]).toEqual(['station', 1, [1, 0, 0, 0, 0]]);
+});
+
+it('takes the last 24 hours from a near station with a recent reading, else from the models', async () => {
+  const last24h = async () => (await listed()).recent.last24h;
+  await saveForecast(storedForecast(MIDNIGHT - 24 * HOUR, 264, { gfs: 0.25, ecmwf: 0.125, gem: 0.5 }));
+  expect(await last24h()).toEqual({ amountIn: 6, source: 'models' });
+  await saveConditions(NOW - 6 * HOUR, {}, null, { depthChange24hIn: 9 });
+  expect(await last24h()).toEqual({ amountIn: 9, source: 'station' });
+  expect((await detail()).recent.last24h).toEqual({ amountIn: 9, source: 'station' });
+  await replaceConditions(NOW - HOUR, {}, null, { depthChange24hIn: -2 });
+  expect(await last24h()).toEqual({ amountIn: 0, source: 'station' });
+  await replaceConditions(NOW - 7 * HOUR, {}, null, { depthChange24hIn: 9 });
+  expect(await last24h()).toEqual({ amountIn: 6, source: 'models' });
+  await replaceConditions(NOW - HOUR, {}, null, { depthChange24hIn: null });
+  expect(await last24h()).toEqual({ amountIn: 6, source: 'models' });
+});
+
+it('distrusts a station that lost depth while every model shows a storm', async () => {
+  await saveForecast(storedForecast(MIDNIGHT - 24 * HOUR, 264, { gfs: 0.5, ecmwf: 0.25, gem: 1 }));
+  await saveConditions(NOW - HOUR, {}, null, { depthChange24hIn: -10 });
+  expect((await listed()).recent.last24h).toEqual({ amountIn: 12, source: 'models' });
 });
 
 it('works out past dates once per timezone', async () => {
   useCatalog([mountain('a', { timezone: 'Asia/Tokyo' }), mountain('b'), mountain('c')]);
-  await saveHistory([1, 0, 0, 2, 4, 0, 1]);
+  await saveHistory([9, 0, 0, 0, 0, 1, 2, 4, 0, 1]);
   const formats = vi.spyOn(Intl, 'DateTimeFormat');
-  // It is already the 30th in Tokyo, so the 29th counts and the 22nd doesn't.
-  expect((await listed()).pastWeek).toEqual({ amountIn: 57, source: 'models' });
+  // It is already the 30th in Tokyo, so the 29th counts and the 19th doesn't.
+  expect(await groups()).toEqual([['models', 1, [0, 0, 0, 0, 1]], ['models', 57, [2, 4, 0, 1, 50]]]);
   expect(formats).toHaveBeenCalledTimes(2);
   formats.mockRestore();
   useCatalog([mountain('a'), mountain('b')]);
@@ -100,7 +135,7 @@ it('works out past dates once per timezone', async () => {
 it('lists every mountain, with or without a forecast', async () => {
   await saveForecast(storedForecast(MIDNIGHT, 240, { gfs: 0.5, ecmwf: 0.25, gem: null }));
   await saveConditions(NOW - HOUR);
-  const res = await get('/mountains');
+  const res = await get('/v2/mountains');
   expect(res.headers.get('Cache-Control')).toBe('public, max-age=300');
   const [a, b] = (await res.json()) as MountainSummary[];
   expect(a).toMatchObject({ stale: false, forecastAt: '2026-12-29T19:00:00.000Z', conditions: { depthIn: 30 } });
@@ -109,12 +144,12 @@ it('lists every mountain, with or without a forecast', async () => {
     snow: { byModel: { gfs: 6, ecmwf: 3, gem: null }, low: 3, high: 6, agreed: 3 },
   });
   expect(a!.outlook!.days.map((d) => d.snow.agreed)).toEqual([3, 6, 6, 6, 6, 6, 6, 6, 6, 6]);
-  expect(totals(a!.outlook!.totals)).toEqual([15, 27, 30]);
+  expect(totals(a!.outlook!.totals)).toEqual([27, 30]);
   expect(b).toMatchObject({ mountain: { id: 'b' }, stale: true, forecastAt: null, outlook: null, conditions: null });
 });
 
 it('returns 404 for an unknown mountain', async () => {
-  const res = await get('/mountains/nope');
+  const res = await get('/v2/mountains/nope');
   expect(res.status).toBe(404);
   expect(await res.json()).toMatchObject({ error: { code: 'not_found' } });
 });
@@ -151,7 +186,7 @@ it('counts snow for today from now and its weather for the whole day', async () 
   });
   expect(todaySoFar).toMatchObject({ date: '2026-12-29', estimate: { base: { agreed: 3.125 }, summit: { high: 6.25 } } });
   expect(outlook).toEqual({ days: days.map((d) => ({ date: d.date, snow: d.snow.summit })), totals: totalsByBand!.summit });
-  expect(totals(totalsByBand!.mid)).toEqual([14.875, 26.875, 30]);
+  expect(totals(totalsByBand!.mid)).toEqual([26.875, 30]);
   expect(nextByBand!.summit[24].agreed).toBe(6);
 });
 
@@ -163,7 +198,7 @@ it('ranks group totals by model, not by adding up the days', async () => {
   await saveForecast(data);
   const { days, totals: groups } = (await listed()).outlook!;
   expect(days.map((d) => d.snow.agreed)).toEqual(Array(10).fill(0));
-  expect(totals(groups)).toEqual([10, 10, 0]);
+  expect(totals(groups)).toEqual([10, 0]);
 });
 
 it.each([
@@ -174,7 +209,7 @@ it.each([
   await saveForecast(storedForecast(utc(midnight), hours, { gfs: 1, ecmwf: 1, gem: 1 }));
   const { days, totalsByBand } = await detail();
   expect(days.map((d) => d.snow.summit.agreed)).toEqual([12, changeDay, 24, 24, 24, 24, 24, 24, 24, 24]);
-  expect(totals(totalsByBand!.summit)).toEqual([36 + changeDay, 84 + changeDay, 120]);
+  expect(totals(totalsByBand!.summit)).toEqual([84 + changeDay, 120]);
 });
 
 it('has no amount for the tenth day between midnight and the next refresh', async () => {
@@ -191,7 +226,7 @@ it('has no amount for the tenth day between midnight and the next refresh', asyn
     summitMaxWindMph: null,
     freezingLevelMaxFt: null,
   });
-  expect(totals(totalsByBand!.summit)).toEqual([60, 108, null]);
+  expect(totals(totalsByBand!.summit)).toEqual([108, null]);
   expect((await listed()).outlook!.days[9]!.snow).toEqual(none);
 });
 
@@ -209,16 +244,16 @@ it('rests on GFS and ECMWF once GEM ends partway through the tenth day', async (
 it("keeps today's station gain out of the past days, also after midnight", async () => {
   const evening = utc('2026-12-30T06:00:00Z');
   vi.setSystemTime(evening * 1000);
-  await saveConditions(evening, gains([0, 0, 0, 5, 8, 0, 0]), { date: '2026-12-29', gainIn: 4 });
+  await saveConditions(evening, gains([0, 0, 0, 0, 0, 0, 5, 8, 0, 0]), { date: '2026-12-29', gainIn: 4 });
   const today = await detail();
   expect(today.todaySoFar.stationGainIn).toBe(4);
-  expect(today.pastWeek).toEqual({ amountIn: 13, source: 'station' });
+  expect(today.recent.groups.days1to5).toMatchObject({ totalIn: 13, source: 'station' });
 
   vi.setSystemTime(utc('2026-12-30T07:30:00Z') * 1000);
-  const { todaySoFar, pastDays, pastWeek } = await detail();
+  const { todaySoFar, pastDays, recent } = await detail();
   expect(todaySoFar).toMatchObject({ date: '2026-12-30', stationGainIn: null });
   expect(pastDays[0]).toMatchObject({ date: '2026-12-29', stationGainIn: null });
-  expect(pastWeek).toBeNull();
+  expect(recent.groups.days1to5).toMatchObject({ totalIn: null, source: 'models' });
 });
 
 it("drops today's station gain when the last depth reading is hours old", async () => {
@@ -253,4 +288,8 @@ it("shows today's AI-written digest with the time of its forecast", async () => 
   expect((await detail()).digest).toBeNull();
   await insert.bind('2026-12-29', 'new', 'gemini', NOW - 3 * HOUR).run();
   expect((await detail()).digest).toEqual({ text: 'new', forecastAt: '2026-12-29T16:00:00.000Z' });
+});
+
+it('no longer answers apps that expect the first shape', async () => {
+  expect((await get('/mountains')).status).toBe(404);
 });

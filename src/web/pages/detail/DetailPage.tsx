@@ -29,7 +29,7 @@ export function DetailPage() {
 }
 
 function Detail({ id }: { id: string }) {
-  const { data, savedAt, error, reload } = useApi<MountainDetail>(`/mountains/${encodeURIComponent(id)}`);
+  const { data, savedAt, error, reload } = useApi<MountainDetail>(`/v2/mountains/${encodeURIComponent(id)}`);
   const { settled } = useMe();
   const [band, setBand] = useState<Band>('summit');
   useTitle(data?.mountain.name);

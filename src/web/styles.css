@@ -19,6 +19,7 @@
   --snow-all: #eff7ff;
   --snow-two: #a9bed4;
   --snow-one: #6a8baa;
+  --snow-past: #6fd0d6;
   --pole: #ffc62f;
   --pole-ink: #0f2740;
   --signage: 'Avenir Next Condensed', 'Roboto Condensed', 'sans-serif-condensed', 'Bahnschrift', 'Arial Narrow',
@@ -112,8 +113,7 @@ main:focus {
   outline: none;
 }
 
-.visually-hidden,
-.list-head legend {
+.visually-hidden {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -660,6 +660,10 @@ main {
   border-radius: 3px;
 }
 
+.key-past {
+  background: var(--snow-past);
+}
+
 .key-all {
   background: var(--snow-all);
 }
@@ -672,74 +676,132 @@ main {
   background: var(--snow-one);
 }
 
-/* The mountain above its days on phones, beside them on wide screens. */
-.list-head,
-.snow-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.3rem 0.75rem;
+/* Ten past days, the last 24 hours and ten coming days. All rows pan together. */
+.timeline {
+  container-type: inline-size;
+  margin-top: 0.5rem;
 }
 
-.list-head {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 0.5rem 0;
-  background: var(--page);
-  color: var(--ink-2);
-  font-size: 0.8125rem;
+.strip {
+  /* On phones, the five days on either side of the last 24 hours fill the screen. */
+  --col: max(1.55rem, (100cqi - 4.75rem) / 10);
+  display: flex;
+  gap: 0.375rem;
+  width: max-content;
 }
 
-.list-head .segmented {
-  color: var(--ink);
-  font-size: 1rem;
-}
-
-.list-head .segmented label {
-  min-width: 0;
-}
-
-.list-head .segmented span {
-  padding-inline: 0.25rem;
-  text-align: center;
-}
-
-@media (max-width: 47.99rem) {
-  .list-head > *,
-  .two-halves > *,
-  .row-days {
-    grid-column: 1 / -1;
+@container (min-width: 40rem) {
+  .strip {
+    --col: max(1.55rem, (100cqi - 5.5rem) / 20);
   }
 }
 
-.row-totals {
-  text-align: right;
+.period {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: calc(var(--col) * 5);
 }
 
-.two-halves .row-totals {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.375rem;
-  text-align: left;
+/* Slides along inside a period that is partly off screen. Clicks go to the row's link. */
+.period > p {
+  position: sticky;
+  left: 0;
+  width: fit-content;
+  pointer-events: none;
+}
+
+.period-name {
+  color: var(--ink-2);
+  font: 0.875rem/1.25 var(--signage);
+  font-stretch: condensed;
+  white-space: nowrap;
+}
+
+.pan {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  background: var(--page);
+}
+
+@container (min-width: 40rem) {
+  .pan {
+    display: none;
+  }
+}
+
+.pan button {
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-weight: 600;
+}
+
+.pan button[aria-disabled='true'] {
+  color: var(--ink-2);
+  font-weight: 400;
+  cursor: default;
+}
+
+/* Positioned, or the hidden text for screen readers would widen the page. The padding leaves room for focus rings. */
+.timeline-rows {
+  position: relative;
+  margin-inline: -0.375rem;
+  padding: 0.375rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
 
 .group {
   margin: 1.25rem 0 0.5rem;
 }
 
-.list-head + .group {
-  margin-top: 0.5rem;
+.group:first-child {
+  margin-top: 0.25rem;
 }
 
-/* Otherwise the browser follows one mountain to its new rank when the number of days changes. */
+.timeline .group {
+  position: sticky;
+  left: 0;
+  width: fit-content;
+}
+
 .snow-rows {
   display: grid;
   gap: 1.125rem;
-  overflow-anchor: none;
+  width: max-content;
+  padding-bottom: 0.25rem;
 }
 
 .snow-row {
-  position: relative;
+  display: grid;
+  grid-template-rows: auto auto;
+  row-gap: 0.25rem;
+}
+
+/* Stays put while the days pan, and spans both rows so its link covers the days too. */
+.row-label {
+  position: sticky;
+  left: 0;
+  display: grid;
+  grid-area: 1 / 1 / 3 / 2;
+  grid-template-rows: subgrid;
+  align-items: start;
+  width: 100cqi;
+}
+
+.row-text {
+  grid-row: 1;
+}
+
+.snow-row > .strip {
+  grid-area: 2 / 1;
 }
 
 .row-label p {
@@ -757,7 +819,7 @@ main {
   color: var(--warn-ink);
 }
 
-/* The margin keeps a focused row clear of the sticky days control. */
+/* The margin keeps a focused row clear of the sticky header. */
 .row-link {
   scroll-margin-top: 6rem;
   color: var(--ink);
@@ -811,17 +873,7 @@ main {
   font-size: 0.9375rem;
 }
 
-.snow-row:not(.two-halves) .total-spread {
-  display: block;
-}
-
-.row-days {
-  display: flex;
-  gap: 0.375rem;
-}
-
 .day-panel {
-  flex: 1;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
@@ -845,11 +897,10 @@ main {
   text-align: center;
 }
 
-/* Capped by the screen's width, because ten columns have to fit it. */
 .day-name,
 .day-missing {
   color: var(--on-night-2);
-  font-size: min(0.8125rem, 3.8vw);
+  font-size: 0.75rem;
   line-height: 1.3;
 }
 
@@ -860,7 +911,7 @@ main {
 }
 
 .day-amount {
-  font-size: min(1.0625rem, 5vw);
+  font-size: 1rem;
   font-weight: 600;
   line-height: 1.15;
 }
@@ -895,14 +946,35 @@ main {
   background: var(--snow-one);
 }
 
+.pile-past {
+  background: var(--snow-past);
+}
+
+.last-day {
+  width: 4rem;
+}
+
+.period.last-day > .period-name {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.last-day .day-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  box-shadow: inset 0 3px var(--pole);
+}
+
 /* Days 6-10 are drawn as if seen through falling snow. */
 .far .pile {
   mask: repeating-linear-gradient(-45deg, #000 0 3px, transparent 3px 5px);
 }
 
 .far .day-amount,
-.far .total-amount,
-.row-totals p + p .total-amount {
+.far .total-amount {
   font-weight: 400;
 }
 
@@ -1323,21 +1395,6 @@ details .days {
     padding-bottom: 2rem;
   }
 
-  .list-head,
-  .snow-row {
-    grid-template-columns: minmax(0, 1fr) 6.5rem minmax(0, 1.75fr);
-    align-items: center;
-  }
-
-  .list-head.two-halves,
-  .snow-row.two-halves {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  }
-
-  .two-halves .row-label {
-    grid-row: span 2;
-  }
-
   .sheet {
     margin: auto;
     border-radius: 1rem;
@@ -1369,4 +1426,11 @@ details .days {
   .stake::before {
     forced-color-adjust: none;
   }
+}
+
+.crash {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+  padding: 2rem 1rem;
 }

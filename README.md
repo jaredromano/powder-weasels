@@ -3,9 +3,9 @@
 A private snow app for a group of friends. It installs from a link on Android and iPhone, with no app store.
 
 - Snowfall for each of the next ten days at the base, middle and summit of 38 mountains, from three weather models
-- Snowfall over the last seven days, measured at snow stations and estimated by the models
+- Snowfall over the last 24 hours and the previous ten days, measured at snow stations or estimated by the models
 - A filter for Ikon Pass mountains
-- Measured snow depth from the nearest SNOTEL station
+- Base depth from the nearest SNOTEL station
 - Storm alerts at the amount each person picks
 - An optional morning digest
 - A shared "who's in" list of ski days

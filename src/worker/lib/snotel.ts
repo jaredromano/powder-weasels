@@ -25,12 +25,22 @@ const MAX_JUMP_IN = 10;
 
 /** Conditions by mountain id. Null when its station has reported nothing in the last 24 hours. */
 export async function fetchConditions(mountains: Mountain[], now: number): Promise<Map<string, StoredConditions | null>> {
+  const stationTriplets = [...new Set(mountains.map((m) => m.snotel!.triplet))].join();
+  const [depths, others] = await Promise.all([
+    fetchReadings(stationTriplets, 'SNWD', now, PAST_DAYS + 2),
+    fetchReadings(stationTriplets, 'WTEQ,TOBS', now, 2),
+  ]);
+  const elements = (triplet: string) => [...(depths.get(triplet) ?? []), ...(others.get(triplet) ?? [])];
+  return new Map(mountains.map((m) => [m.id, toConditions(m, elements(m.snotel!.triplet), now)]));
+}
+
+async function fetchReadings(stationTriplets: string, elements: string, now: number, days: number) {
   const params = new URLSearchParams({
-    stationTriplets: [...new Set(mountains.map((m) => m.snotel!.triplet))].join(),
-    elements: 'SNWD,WTEQ,TOBS',
+    stationTriplets,
+    elements,
     duration: 'HOURLY',
     // In station time, so UTC dates a day wide of what is needed cover any station.
-    beginDate: stationDate(now - 9 * DAY, 0),
+    beginDate: stationDate(now - days * DAY, 0),
     endDate: stationDate(now + DAY, 0),
   });
   const res = await fetch(`https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data?${params}`, {
@@ -39,17 +49,15 @@ export async function fetchConditions(mountains: Mountain[], now: number): Promi
   if (!res.ok) throw new Error(`SNOTEL ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const body = await res.json<StationData[]>();
   if (!Array.isArray(body) || body.length === 0) throw new Error('SNOTEL returned no stations');
-
-  const byTriplet = new Map(body.map((s) => [s.stationTriplet, s]));
-  return new Map(mountains.map((m) => [m.id, toConditions(m, byTriplet.get(m.snotel!.triplet), now)]));
+  return new Map(body.map((s) => [s.stationTriplet, s.data]));
 }
 
-function toConditions(mountain: Mountain, data: StationData | undefined, now: number): StoredConditions | null {
+function toConditions(mountain: Mountain, data: StationData['data'], now: number): StoredConditions | null {
   const station = mountain.snotel!;
   // Station clocks never observe DST. Every Alaska station is UTC-9 and the rest are UTC-8 (`dataTimeZone`).
   const offset = station.triplet.includes(':AK:') ? -9 : -8;
   const lookup = (code: string) => {
-    const all = data?.data.find((d) => d.stationElement.elementCode === code)?.values ?? [];
+    const all = data.find((d) => d.stationElement.elementCode === code)?.values ?? [];
     const values = code === 'SNWD' ? withoutSpikes(all) : all;
     const byDate = new Map(values.map((v) => [v.date, v.value]));
     /** The first of these hours that has a reading. */

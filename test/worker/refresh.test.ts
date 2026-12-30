@@ -52,12 +52,12 @@ async function rows(table: Table) {
 const fetchedAt = async (table: Table = 'forecasts') =>
   Object.fromEntries((await rows(table)).map((r) => [r.id, r.fetched]));
 
-it('refreshes three mountains per run with one request per queue, then the rest', async () => {
+it('refreshes three mountains per run with few requests, then the rest', async () => {
   await runForecastRefresh(env, NOW);
-  expect(upstream).toHaveBeenCalledTimes(1);
+  expect(upstream).toHaveBeenCalledTimes(2);
   expect(await fetchedAt()).toEqual({ a: NOW, b: NOW, c: NOW });
   await runSnowRefresh(env, NOW);
-  expect(upstream).toHaveBeenCalledTimes(3);
+  expect(upstream).toHaveBeenCalledTimes(5);
   expect(await fetchedAt('snow_history')).toEqual({ a: NOW, b: NOW, c: NOW });
   expect(await fetchedAt('conditions')).toEqual({ a: NOW, b: NOW, c: NOW });
   expect(JSON.parse((await rows('conditions'))[0]!.data!)).toMatchObject({ depthIn: 30 });
@@ -66,11 +66,11 @@ it('refreshes three mountains per run with one request per queue, then the rest'
   expect(await fetchedAt()).toEqual({ a: NOW, b: NOW, c: NOW, d: NOW + 10 * MIN });
   // Nothing was due at SNOTEL: d has no station.
   await runSnowRefresh(env, NOW + 10 * MIN);
-  expect(upstream).toHaveBeenCalledTimes(5);
+  expect(upstream).toHaveBeenCalledTimes(8);
 
   await runForecastRefresh(env, NOW + 20 * MIN);
   await runSnowRefresh(env, NOW + 20 * MIN);
-  expect(upstream).toHaveBeenCalledTimes(5);
+  expect(upstream).toHaveBeenCalledTimes(8);
   await runForecastRefresh(env, NOW + 180 * MIN);
   expect(await fetchedAt()).toMatchObject({ a: NOW + 180 * MIN, d: NOW + 10 * MIN });
 });
