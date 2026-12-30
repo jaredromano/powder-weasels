@@ -19,22 +19,169 @@ test('anyone can browse forecasts without joining', async ({ page }) => {
   page.on('pageerror', (error) => errors.push(error));
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('6″ at Snowbird in the next 24 hours');
-  await expect(row(page, 'Snowbird')).toContainText('Next 48 hours: 12″, models range from 6″ to 24″.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('12″ at Snowbird in the next 5 days');
+  await expect(row(page, 'Snowbird')).toContainText('Next 5 days: 12″, models range from 6″ to 24″.');
   await expect(row(page, 'Snowbird')).toContainText('64″ deep');
   await expect(row(page, 'Snowbird')).toContainText('9″ past 7 days');
   await expect(row(page, 'Mt. Baker')).toContainText('Old forecast, 20 h ago');
   await expect(row(page, 'Taos Ski Valley')).toContainText('No forecast yet');
+  await expect(row(page, 'Mammoth Mountain')).toContainText('~About 7″ past 7 days');
+  await expect(row(page, 'Stowe')).toContainText('No snow station <1″ past 7 days');
 
   await page.getByRole('link', { name: 'Snowbird', exact: true }).click();
-  await expect(page.getByText('6″ at the summit in the next 24 hours')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Next 7 days' })).toBeVisible();
-  const past = page.getByRole('region', { name: 'Last 7 days' });
-  await expect(past.getByRole('row').nth(1)).toContainText('9″1″<1–2″');
-  await expect(past.getByRole('row')).toHaveCount(8);
+  await expect(page.getByText('12″ at the summit in the next 5 days')).toBeVisible();
+  const outlook = page.getByRole('region', { name: 'Next 10 days' });
+  await expect(outlook.getByRole('button')).toHaveCount(10);
+  await expect(outlook.getByRole('button').nth(1)).toHaveAccessibleName(/: 6″, models range from 3″ to 12″$/);
+  await outlook.getByText('Base', { exact: true }).click();
+  await expect(page.getByText('12″ at the base in the next 5 days')).toBeVisible();
+  const past = page.getByRole('region', { name: 'Today and the last 7 days' });
+  await expect(past.getByRole('row')).toHaveCount(9);
+  await expect(past.getByRole('row').nth(1)).toContainText('Today so far3″');
+  await expect(past.getByRole('row').nth(2)).toContainText('9″1″<1–2″');
   await expect(page.getByRole('link', { name: 'Join to get storm alerts' })).toBeVisible();
   await expect(page.getByRole('heading', { name: "Who's in" })).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('the number of days changes every row, the order and the headline, and is remembered', async ({ page }) => {
+  await page.goto('/');
+  const daysIn = (mountain: string) => row(page, mountain).locator('.day');
+  const first = page.locator('.snow-rows > li').first();
+  await expect(daysIn('Snowbird')).toHaveCount(5);
+  await expect(first).toContainText('Snowbird');
+
+  await page.getByText('3 days', { exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('12″ at Snowbird in the next 3 days');
+  await expect(daysIn('Snowbird')).toHaveCount(3);
+  await expect(daysIn('Vail')).toHaveCount(3);
+  await expect(row(page, 'Snowbird')).toContainText('Next 3 days: 12″');
+
+  await page.getByText('10 days', { exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Most snow in 10 days: Alta');
+  await expect(first).toContainText('Alta');
+  await expect(first).toContainText('Next 5 days: 0″');
+  await expect(first).toContainText('Days 6–10, less certain: 12″, models range from 6″ to 24″.');
+  await expect(daysIn('Vail')).toHaveCount(10);
+
+  await page.reload();
+  await expect(page.getByRole('radio', { name: '10 days' })).toBeChecked();
+  await page.getByRole('switch', { name: 'Ikon Pass mountains only' }).click();
+  await expect(daysIn('Alta')).toHaveCount(10);
+  await expect(row(page, 'Vail')).toHaveCount(0);
+});
+
+test('how far the models agree is said about the next 5 days', async ({ page }) => {
+  await page.goto('/m/alta');
+  await expect(page.locator('.lead-detail')).toHaveText(
+    /^All three models agree\. Days 6 to 10 show 12″, but that is less certain\.$/,
+  );
+});
+
+test('ten days fit the narrowest phones', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await page.goto('/');
+  await page.getByText('10 days', { exact: true }).click();
+  await expect(row(page, 'Alta').locator('.day')).toHaveCount(10);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await page.goto('/m/snowbird');
+  await expect(page.getByRole('region', { name: 'Next 10 days' })).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(0);
+});
+
+test('ten days fit a phone with the page or its text enlarged', async ({ page }) => {
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await page.setViewportSize({ width: 288, height: 640 });
+  await page.goto('/m/snowbird');
+  await expect(page.getByRole('region', { name: 'Next 10 days' })).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addStyleTag({ content: ':root { font-size: 150% }' });
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
+  await page.goto('/');
+  await page.addStyleTag({ content: ':root { font-size: 200% }' });
+  await page.getByText('10 days', { exact: true }).click();
+  expect(await page.locator('.list-head .segmented > div').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});
+
+test('the mountain page fits a phone with text at twice its size', async ({ page }) => {
+  // To the layout, half the width is the same as twice the font size.
+  await page.setViewportSize({ width: 188, height: 406 });
+  await page.goto('/m/snowbird');
+  await expect(page.getByRole('region', { name: 'Next 10 days' })).toBeVisible();
+  await page.getByText('Every model, every day').click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  for (const heading of await page.locator('.outlook-half p').all()) {
+    expect(await heading.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+  }
+});
+
+test('the days control keeps one line on tablets', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto('/');
+  for (const days of ['3 days', '5 days', '10 days']) {
+    await page.getByText(days, { exact: true }).click();
+    expect((await page.locator('.list-head .segmented > div').boundingBox())!.height).toBeLessThan(46);
+  }
+});
+
+test('changing the days keeps the place in the list', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('10 days', { exact: true }).click();
+  await page.evaluate(() => window.scrollTo(0, 1500));
+  for (const days of ['3 days', '10 days', '5 days']) {
+    await page.getByText(days, { exact: true }).click();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await page.evaluate(() => window.scrollY)).toBe(1500);
+  }
+});
+
+test('pages wait briefly for the sign-in check, so nothing moves under a finger', async ({ page }) => {
+  let answer = true;
+  await page.route('**/api/me', async (route) => {
+    if (!answer) return;
+    await new Promise((done) => setTimeout(done, 400));
+    await route.continue();
+  });
+  await page.goto('/');
+  await expect(page.locator('.list-head')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Join' })).toBeVisible({ timeout: 1 });
+
+  answer = false;
+  await page.goto('/m/snowbird');
+  await expect(page.getByText('12″ at the summit in the next 5 days')).toBeVisible();
+});
+
+test('the notice about notifications being off appears with the page', async ({ page }) => {
+  await join(page, 'Noel');
+  await page.evaluate(() =>
+    fetch('/api/me/follows/snowbird', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ thresholdIn: 6, windowHours: 48, band: 'summit' }),
+    }),
+  );
+  await page.route('**/api/config', () => {});
+  await page.goto('/m/snowbird');
+  await expect(page.getByText('12″ at the summit in the next 5 days')).toBeVisible();
+  await expect(page.getByText("Notifications are off, so this alert can't reach you.")).toBeVisible({ timeout: 1 });
+});
+
+test('the sticky days control never covers the focused mountain', async ({ page }) => {
+  await page.goto('/');
+  await page.getByText('10 days', { exact: true }).click();
+  await page.locator('.row-link').nth(20).focus();
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Shift+Tab');
+    const gap = await page.evaluate(
+      () =>
+        document.activeElement!.getBoundingClientRect().top -
+        document.querySelector('.list-head')!.getBoundingClientRect().bottom,
+    );
+    expect(gap).toBeGreaterThanOrEqual(0);
+  }
 });
 
 test('the Ikon filter hides other mountains and is remembered', async ({ page }) => {
@@ -128,6 +275,40 @@ test("I'm in saves the day on screen after the app was open for days", async ({ 
   await expect(page.getByRole('button', { name: "You're in" })).toBeVisible();
 });
 
+test('joining and leaving in another tab show up on return', async ({ page, context }) => {
+  await page.goto('/settings');
+  await expect(page.getByLabel('Invite code')).toBeVisible();
+  const other = await context.newPage();
+  await join(other, 'Tess');
+  await returnToApp(page);
+  await expect(page.getByText("You're in as Tess.")).toBeVisible();
+
+  await page.goto('/whos-in');
+  await expect(page.getByRole('button', { name: "I'm in", exact: true })).toBeVisible();
+  await page.route('**/api/me', (route) => route.abort());
+  const failed = page.waitForEvent('requestfailed');
+  await returnToApp(page);
+  await failed;
+  await expect(page.getByRole('button', { name: "I'm in", exact: true })).toBeVisible();
+  await page.unroute('**/api/me');
+
+  await other.evaluate(() => fetch('/api/me', { method: 'DELETE' }));
+  await returnToApp(page);
+  await expect(page.getByRole('heading', { name: "See who's skiing, and when" })).toBeVisible();
+});
+
+test('a failed refresh is tried again when the connection returns', async ({ page }) => {
+  await join(page, 'Sky');
+  await page.goto('/whos-in');
+  await expect(page.getByRole('button', { name: "I'm in", exact: true })).toBeVisible();
+  await page.route('**/api/ski-days', (route) => route.abort());
+  await returnToApp(page);
+  await expect(page.getByText("Couldn't refresh.")).toBeVisible();
+  await page.unroute('**/api/ski-days');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByText("Couldn't refresh.")).toHaveCount(0);
+});
+
 test("a day that didn't save says so in its own row", async ({ page }) => {
   await join(page, 'Riley');
   await page.goto('/whos-in');
@@ -185,6 +366,25 @@ test.describe('with notifications on', () => {
   });
   const isOn = (page: Page) => page.getByText('On for this device.');
 
+  test('blocking them later shows that alerts and the digest cannot arrive', async ({ page }) => {
+    await join(page, 'Vic');
+    await page.getByRole('button', { name: 'Turn on notifications' }).click();
+    await expect(isOn(page)).toBeVisible();
+    await page.goto('/m/snowbird');
+    await page.getByRole('button', { name: 'Follow', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Follow', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Change alert' })).toBeVisible();
+    const cantReach = page.getByText("Notifications are off, so this alert can't reach you.");
+    await expect(cantReach).toHaveCount(0);
+
+    await page.evaluate(() => Object.defineProperty(Notification, 'permission', { get: () => 'denied' }));
+    await returnToApp(page);
+    await expect(cantReach).toBeVisible();
+    await page.getByRole('link', { name: 'See how to turn them on' }).click();
+    await page.getByRole('switch', { name: 'Send me the digest' }).click();
+    await expect(page.getByText('Turn on notifications above to start getting it.')).toBeVisible();
+  });
+
   test('losing the signal does not show them as off', async ({ page }) => {
     await join(page, 'Toni');
     await page.getByRole('button', { name: 'Turn on notifications' }).click();
@@ -194,6 +394,9 @@ test.describe('with notifications on', () => {
     await expect(page.getByRole('alert')).toContainText('No connection');
     await expect(isOn(page)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Turn off' })).toBeVisible();
+    await page.unroute('**/api/config');
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
   test('switching apps while turning them off does not turn them back on', async ({ page }) => {
@@ -306,7 +509,7 @@ test('the last forecast opens without a connection', async ({ page, baseURL }) =
   server.closeAllConnections();
   await new Promise((done) => server.close(done));
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('6″ at Snowbird in the next 24 hours');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('12″ at Snowbird in the next 5 days');
   await expect(page.getByText("The latest forecast didn't load. This one was saved")).toBeVisible();
 });
 

@@ -1,4 +1,4 @@
-import { BANDS, MODELS, type Band, type ModelId, type Mountain } from '../../shared/types.ts';
+import { BANDS, FORECAST_DAYS, MODELS, type Band, type ModelId, type Mountain } from '../../shared/types.ts';
 import type { HourlyByModel, StoredForecast } from './forecast-store.ts';
 import { localDays, type LocalDay } from './local-days.ts';
 
@@ -7,7 +7,6 @@ export const MODEL_NAMES: Record<ModelId, string> = {
   ecmwf: 'ecmwf_ifs025',
   gem: 'gem_seamless',
 };
-export const FORECAST_DAYS = 7;
 
 const FT_PER_M = 3.28084;
 
@@ -21,7 +20,7 @@ export async function fetchForecasts(mountains: Mountain[], now: number): Promis
     hourly: 'snowfall,temperature_2m,wind_speed_10m,freezing_level_height',
     timeformat: 'unixtime',
     timezone: 'GMT',
-    // From the earliest local midnight today to the latest one seven days on.
+    // From the earliest local midnight today to the latest one ten days on.
     start_hour: isoHour(Math.min(...days.map((d) => d[0]!.start))),
     end_hour: isoHour(Math.max(...days.map((d) => d.at(-1)!.end))),
   });

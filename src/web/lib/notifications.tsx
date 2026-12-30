@@ -10,6 +10,8 @@ export type NotificationStatus = 'loading' | PushBlock | 'not-configured' | 'den
 
 interface NotificationsState {
   status: NotificationStatus;
+  /** Not after a failed check, since alerts still arrive then. */
+  cantReach: boolean;
   busy: boolean;
   error: ApiFailure | null;
   /** Call directly from a tap handler. */
@@ -26,6 +28,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { busy, error, run } = useAction();
   const [status, setStatus] = useState<NotificationStatus>('loading');
   const memberId = me?.id;
+  const cantReach = me?.pushDevices === 0 || status === 'denied' || status === 'off';
 
   // One change at a time, so a check on return can't undo a tap that is still being saved.
   const queue = useRef(Promise.resolve(true));
@@ -64,13 +67,18 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'visible') void register(false);
     };
     check();
+    window.addEventListener('online', check);
     document.addEventListener('visibilitychange', check);
-    return () => document.removeEventListener('visibilitychange', check);
+    return () => {
+      window.removeEventListener('online', check);
+      document.removeEventListener('visibilitychange', check);
+    };
   }, [memberId, register]);
 
   const value = useMemo<NotificationsState>(
     () => ({
       status,
+      cantReach,
       busy,
       error,
       turnOn: async () => {
@@ -87,7 +95,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         ),
       sendTest: () => enqueue(() => run(sendTestPush)),
     }),
-    [status, busy, error, enqueue, register, run, setMe],
+    [status, cantReach, busy, error, enqueue, register, run, setMe],
   );
   return <NotificationsContext value={value}>{children}</NotificationsContext>;
 }

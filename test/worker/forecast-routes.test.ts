@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { MountainDetail, MountainSummary } from '../../src/shared/types.ts';
+import type { GroupTotals, MountainDetail, MountainSummary } from '../../src/shared/types.ts';
 import type { StoredForecast } from '../../src/worker/lib/forecast-store.ts';
 import { forecastRoutes } from '../../src/worker/routes/forecast.ts';
 import { mountain, storedForecast, useCatalog, utc } from './forecast-helpers.ts';
@@ -19,15 +19,16 @@ beforeEach(async () => {
 afterEach(() => void vi.useRealTimers());
 
 const get = (path: string) => forecastRoutes.request(path, {}, env);
+const totals = ({ days1to3, days1to5, days6to10 }: GroupTotals) => [days1to3.agreed, days1to5.agreed, days6to10.agreed];
 const detail = async () => (await (await get('/mountains/a')).json()) as MountainDetail;
 
 const saveForecast = (data: StoredForecast, fetchedAt = NOW) =>
   env.DB.prepare('INSERT INTO forecasts (mountain_id, fetched_at, last_attempt_at, data_json) VALUES (?, ?, ?, ?)')
     .bind('a', fetchedAt, fetchedAt, JSON.stringify(data))
     .run();
-const saveConditions = (observedAt: number, gainsIn = {}) =>
+const saveConditions = (observedAt: number, gainsIn = {}, gainToday: { date: string; gainIn: number } | null = null) =>
   env.DB.prepare('INSERT INTO conditions (mountain_id, fetched_at, last_attempt_at, data_json) VALUES (?, ?, ?, ?)')
-    .bind('a', NOW, NOW, JSON.stringify({ observedAt: new Date(observedAt * 1000).toISOString(), depthIn: 30, gainsIn }))
+    .bind('a', NOW, NOW, JSON.stringify({ observedAt: new Date(observedAt * 1000).toISOString(), depthIn: 30, gainsIn, gainToday }))
     .run();
 
 const WEEK = ['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28'];
@@ -59,6 +60,7 @@ it('gives the last seven whole days, newest first, without today', async () => {
     ['2026-12-22', 0, 0],
   ]);
   expect(conditions).not.toHaveProperty('gainsIn');
+  expect(conditions).not.toHaveProperty('gainToday');
 });
 
 it('sums the past week from a near station with every day, else from the models', async () => {
@@ -96,15 +98,19 @@ it('works out past dates once per timezone', async () => {
 });
 
 it('lists every mountain, with or without a forecast', async () => {
-  await saveForecast(storedForecast(MIDNIGHT, 168, { gfs: 0.5, ecmwf: 0.25, gem: null }));
+  await saveForecast(storedForecast(MIDNIGHT, 240, { gfs: 0.5, ecmwf: 0.25, gem: null }));
   await saveConditions(NOW - HOUR);
   const res = await get('/mountains');
   expect(res.headers.get('Cache-Control')).toBe('public, max-age=300');
   const [a, b] = (await res.json()) as MountainSummary[];
   expect(a).toMatchObject({ stale: false, forecastAt: '2026-12-29T19:00:00.000Z', conditions: { depthIn: 30 } });
-  expect(a!.next![24]).toEqual({ byModel: { gfs: 12, ecmwf: 6, gem: null }, low: 6, high: 12, agreed: 6 });
-  expect(a!.next![72].agreed).toBe(18);
-  expect(b).toMatchObject({ mountain: { id: 'b' }, stale: true, forecastAt: null, next: null, conditions: null });
+  expect(a!.outlook!.days[0]).toEqual({
+    date: '2026-12-29',
+    snow: { byModel: { gfs: 6, ecmwf: 3, gem: null }, low: 3, high: 6, agreed: 3 },
+  });
+  expect(a!.outlook!.days.map((d) => d.snow.agreed)).toEqual([3, 6, 6, 6, 6, 6, 6, 6, 6, 6]);
+  expect(totals(a!.outlook!.totals)).toEqual([15, 27, 30]);
+  expect(b).toMatchObject({ mountain: { id: 'b' }, stale: true, forecastAt: null, outlook: null, conditions: null });
 });
 
 it('returns 404 for an unknown mountain', async () => {
@@ -114,53 +120,126 @@ it('returns 404 for an unknown mountain', async () => {
 });
 
 it('returns an empty detail before the first fetch', async () => {
-  expect(await detail()).toMatchObject({ forecastAt: null, stale: true, next: null, nextByBand: null, days: [], digest: null });
+  expect(await detail()).toMatchObject({
+    forecastAt: null,
+    stale: true,
+    outlook: null,
+    nextByBand: null,
+    totalsByBand: null,
+    days: [],
+    todaySoFar: { date: '2026-12-29', estimate: null, stationGainIn: null },
+    digest: null,
+  });
 });
 
-it('gives whole-day totals for today and takes the median across models', async () => {
-  await saveForecast(storedForecast(MIDNIGHT, 168, { gfs: 0.5, ecmwf: 0.25, gem: 0.125 }));
-  const { days, next, nextByBand } = await detail();
+it('counts snow for today from now and its weather for the whole day', async () => {
+  const data = storedForecast(MIDNIGHT, 240, { gfs: 0.5, ecmwf: 0.25, gem: 0.125 });
+  for (const temps of Object.values(data.summitTempF)) temps[3] = 5;
+  await saveForecast(data);
+  vi.setSystemTime((NOW + HOUR / 2) * 1000);
+  const { days, outlook, nextByBand, totalsByBand, todaySoFar } = await detail();
   expect(days.map((d) => d.date)).toEqual([
-    '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04',
+    '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02',
+    '2027-01-03', '2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07',
   ]);
   expect(days[0]).toMatchObject({
-    snow: { base: { agreed: 6 }, summit: { low: 3, high: 12, agreed: 6 } },
+    snow: { base: { agreed: 2.875 }, summit: { low: 1.438, high: 5.75, agreed: 2.875 } },
     summitHighF: 24,
-    summitLowF: 24,
+    summitLowF: 5,
     summitMaxWindMph: 20,
     freezingLevelMaxFt: 5000,
   });
-  expect(next).toEqual(nextByBand!.summit);
+  expect(todaySoFar).toMatchObject({ date: '2026-12-29', estimate: { base: { agreed: 3.125 }, summit: { high: 6.25 } } });
+  expect(outlook).toEqual({ days: days.map((d) => ({ date: d.date, snow: d.snow.summit })), totals: totalsByBand!.summit });
+  expect(totals(totalsByBand!.mid)).toEqual([14.875, 26.875, 30]);
+  expect(nextByBand!.summit[24].agreed).toBe(6);
 });
 
-it('sums 23 hours on a spring DST day', async () => {
-  vi.setSystemTime(utc('2027-03-14T18:00:00Z') * 1000);
-  await saveForecast(storedForecast(utc('2027-03-14T07:00:00Z'), 167, { gfs: 1, ecmwf: 1, gem: 1 }));
-  const { days } = await detail();
-  expect(days.slice(0, 2).map((d) => d.snow.summit.agreed)).toEqual([23, 24]);
-  expect(days).toHaveLength(7);
+it('ranks group totals by model, not by adding up the days', async () => {
+  const data = storedForecast(MIDNIGHT, 240);
+  // The same 10" storm, a day apart.
+  data.snowIn.summit.gfs[30] = 10;
+  data.snowIn.summit.ecmwf[54] = 10;
+  await saveForecast(data);
+  const { days, totals: groups } = (await listed()).outlook!;
+  expect(days.map((d) => d.snow.agreed)).toEqual(Array(10).fill(0));
+  expect(totals(groups)).toEqual([10, 10, 0]);
 });
 
-it('keeps a partly covered today but omits other uncovered days', async () => {
-  await saveForecast(storedForecast(MIDNIGHT + 2 * HOUR, 22 + 24 + 23, { gfs: 1, ecmwf: 1, gem: 1 }));
-  const { days } = await detail();
-  expect(days.map((d) => [d.date, d.snow.summit.agreed])).toEqual([['2026-12-29', 22], ['2026-12-30', 24]]);
+it.each([
+  ['spring', '2027-03-13T19:00:00Z', '2027-03-13T07:00:00Z', 239, 23],
+  ['autumn', '2027-11-06T18:00:00Z', '2027-11-06T06:00:00Z', 241, 25],
+])('counts every hour once when the clocks change in %s', async (_, now, midnight, hours, changeDay) => {
+  vi.setSystemTime(utc(now) * 1000);
+  await saveForecast(storedForecast(utc(midnight), hours, { gfs: 1, ecmwf: 1, gem: 1 }));
+  const { days, totalsByBand } = await detail();
+  expect(days.map((d) => d.snow.summit.agreed)).toEqual([12, changeDay, 24, 24, 24, 24, 24, 24, 24, 24]);
+  expect(totals(totalsByBand!.summit)).toEqual([36 + changeDay, 84 + changeDay, 120]);
+});
+
+it('has no amount for the tenth day between midnight and the next refresh', async () => {
+  await saveForecast(storedForecast(MIDNIGHT - 24 * HOUR, 240, { gfs: 1, ecmwf: 1, gem: 1 }));
+  const none = { byModel: { gfs: null, ecmwf: null, gem: null }, low: null, high: null, agreed: null };
+  const { days, totalsByBand } = await detail();
+  expect(days).toHaveLength(10);
+  expect(days[8]).toMatchObject({ snow: { summit: { agreed: 24 } }, summitHighF: 24 });
+  expect(days[9]).toEqual({
+    date: '2027-01-07',
+    snow: { base: none, mid: none, summit: none },
+    summitHighF: null,
+    summitLowF: null,
+    summitMaxWindMph: null,
+    freezingLevelMaxFt: null,
+  });
+  expect(totals(totalsByBand!.summit)).toEqual([60, 108, null]);
+  expect((await listed()).outlook!.days[9]!.snow).toEqual(none);
+});
+
+it('rests on GFS and ECMWF once GEM ends partway through the tenth day', async () => {
+  const data = storedForecast(MIDNIGHT, 240, { gfs: 0.5, ecmwf: 0.25, gem: 1 });
+  data.snowIn.summit.gem.fill(null, 228);
+  await saveForecast(data);
+  const { days, totals: groups } = (await listed()).outlook!;
+  expect(days[8]!.snow.agreed).toBe(12);
+  expect(days[9]!.snow).toEqual({ byModel: { gfs: 12, ecmwf: 6, gem: null }, low: 6, high: 12, agreed: 6 });
+  expect(groups.days6to10.agreed).toBe(30);
+  expect(groups.days1to5.agreed).toBe(54);
+});
+
+it("keeps today's station gain out of the past days, also after midnight", async () => {
+  const evening = utc('2026-12-30T06:00:00Z');
+  vi.setSystemTime(evening * 1000);
+  await saveConditions(evening, gains([0, 0, 0, 5, 8, 0, 0]), { date: '2026-12-29', gainIn: 4 });
+  const today = await detail();
+  expect(today.todaySoFar.stationGainIn).toBe(4);
+  expect(today.pastWeek).toEqual({ amountIn: 13, source: 'station' });
+
+  vi.setSystemTime(utc('2026-12-30T07:30:00Z') * 1000);
+  const { todaySoFar, pastDays, pastWeek } = await detail();
+  expect(todaySoFar).toMatchObject({ date: '2026-12-30', stationGainIn: null });
+  expect(pastDays[0]).toMatchObject({ date: '2026-12-29', stationGainIn: null });
+  expect(pastWeek).toBeNull();
+});
+
+it("drops today's station gain when the last depth reading is hours old", async () => {
+  await saveConditions(NOW - 7 * HOUR, {}, { date: '2026-12-29', gainIn: 0 });
+  expect((await detail()).todaySoFar.stationGainIn).toBeNull();
 });
 
 it('leaves a model with a missing hour out of that day', async () => {
-  const data = storedForecast(MIDNIGHT, 168, { gfs: 1, ecmwf: 1, gem: 1 });
+  const data = storedForecast(MIDNIGHT, 240, { gfs: 1, ecmwf: 1, gem: 1 });
   data.snowIn.summit.gfs[30] = null;
   data.summitTempF.ecmwf[30] = null;
   data.freezingLevelFt[30] = null;
   await saveForecast(data);
   const [today, tomorrow] = (await detail()).days;
-  expect(today!.snow.summit.byModel.gfs).toBe(24);
+  expect(today!.snow.summit.byModel.gfs).toBe(12);
   expect(tomorrow!.snow.summit.byModel).toEqual({ gfs: null, ecmwf: 24, gem: 24 });
   expect(tomorrow).toMatchObject({ summitHighF: 25, freezingLevelMaxFt: null });
 });
 
 it('marks a forecast stale after 12 hours and hides readings from a long outage', async () => {
-  await saveForecast(storedForecast(MIDNIGHT, 168), NOW - 12 * HOUR - 1);
+  await saveForecast(storedForecast(MIDNIGHT, 240), NOW - 12 * HOUR - 1);
   await saveConditions(NOW - 49 * HOUR);
   expect(await detail()).toMatchObject({ stale: true, conditions: null });
 });

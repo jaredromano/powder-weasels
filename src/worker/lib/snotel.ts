@@ -1,7 +1,13 @@
 import type { Conditions, Mountain } from '../../shared/types.ts';
-import { pastDays, type StationGains } from './snow-history.ts';
+import { localDays } from './local-days.ts';
+import { PAST_DAYS, type StationGains } from './snow-history.ts';
 
-export type StoredConditions = Conditions & { gainsIn: StationGains };
+export type StoredConditions = Conditions & {
+  /** Whole past days only. */
+  gainsIn: StationGains;
+  /** From midnight to the latest depth reading. Kept apart because the day wasn't over yet. */
+  gainToday: { date: string; gainIn: number } | null;
+};
 
 interface StationData {
   stationTriplet: string;
@@ -72,11 +78,14 @@ function toConditions(mountain: Mountain, data: StationData | undefined, now: nu
     return before && depth.value - before.value;
   };
   const gainsIn: StationGains = {};
-  for (const day of pastDays(mountain.timezone, now)) {
+  const days = localDays(mountain.timezone, now, PAST_DAYS + 1, -PAST_DAYS);
+  const today = days.pop()!;
+  for (const day of days) {
     const start = depthNear(day.start);
     const end = depthNear(day.end);
     if (start && end) gainsIn[day.date] = Math.max(0, end.value - start.value);
   }
+  const midnight = depthNear(today.start);
   return {
     stationName: station.name,
     stationElevationFt: station.elevationFt,
@@ -88,6 +97,10 @@ function toConditions(mountain: Mountain, data: StationData | undefined, now: nu
     sweIn: swe?.value ?? null,
     tempF: temp?.value ?? null,
     gainsIn,
+    gainToday:
+      depth && midnight && depth.at > midnight.at
+        ? { date: today.date, gainIn: Math.max(0, depth.value - midnight.value) }
+        : null,
   };
 }
 

@@ -8,10 +8,9 @@ import {
   type PastDay,
 } from '../../shared/types.ts';
 import { rangeFrom } from './forecast-store.ts';
-import { localDays } from './local-days.ts';
 import { getLocations, MODEL_NAMES } from './open-meteo.ts';
 
-const PAST_DAYS = 7;
+export const PAST_DAYS = 7;
 // Farther stations often sit in another valley, so they don't speak for the mountain in the list.
 const NEAR_STATION_MI = 10;
 
@@ -25,10 +24,6 @@ export interface StoredHistory {
 
 /** Rise in station depth by local date. Days without readings at both ends are left out. */
 export type StationGains = Record<string, number>;
-
-export const pastDays = (timezone: string, now: number) => localDays(timezone, now, PAST_DAYS, -PAST_DAYS);
-
-export const pastDates = (timezone: string, now: number) => pastDays(timezone, now).map((d) => d.date);
 
 export async function fetchHistory(mountains: Mountain[]): Promise<Map<string, StoredHistory>> {
   const locations = mountains.flatMap((mountain) => BANDS.map((band) => ({ mountain, band })));
@@ -66,15 +61,9 @@ function perModel(daily: Record<string, unknown> | undefined, days: number): Dai
   return { gfs: read('gfs'), ecmwf: read('ecmwf'), gem: read('gem') };
 }
 
-/** The last seven whole days, newest first. */
-export function toPastDays(
-  mountain: Mountain,
-  now: number,
-  history: StoredHistory | null,
-  gains: StationGains | undefined,
-): PastDay[] {
-  const days = pastDays(mountain.timezone, now).reverse();
-  return days.map(({ date }) => {
+/** Newest first. */
+export function toPastDays(dates: string[], history: StoredHistory | null, gains: StationGains | undefined): PastDay[] {
+  return dates.toReversed().map((date) => {
     const i = history?.dates.indexOf(date) ?? -1;
     const at = (band: Band) => rangeFrom(byModel((m) => history!.snowIn[band][m][i] ?? null));
     return {

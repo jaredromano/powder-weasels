@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { type Band, BANDS, type MountainDetail, WINDOWS } from '../../../shared/types.ts';
-import { PileKey, SavedNotice, SnowRow } from '../../components/snow.tsx';
+import type { Band, MountainDetail, SnowRange } from '../../../shared/types.ts';
+import { PileKey, SavedNotice } from '../../components/snow.tsx';
 import { buttonClass, Card, EmptyState, ErrorState, Loading, Notice, Segmented } from '../../components/ui.tsx';
-import { age, feet, inches, isStale, modelsSentence } from '../../lib/format.ts';
-import { scaleMax } from '../../lib/scale.ts';
+import { age, feet, inches, isStale, localDate, modelsSentence } from '../../lib/format.ts';
+import { useMe } from '../../lib/me.tsx';
+import { BAND_NAMES, whenText } from '../../lib/outlook.ts';
 import { useApi } from '../../lib/use-api.ts';
 import { useTitle } from '../../lib/use-title.ts';
 import { AboutNumbers } from './AboutNumbers.tsx';
 import { ConditionsCard } from './ConditionsCard.tsx';
 import { DailyWeather, ModelTable, PastSnow } from './DayTables.tsx';
 import { FollowSection } from './FollowSection.tsx';
-import { WeekChart } from './WeekChart.tsx';
+import { OutlookChart } from './OutlookChart.tsx';
 import { WhosInSection } from './WhosInSection.tsx';
 
 const BANDS_TOP_DOWN: { value: Band; label: string }[] = [
@@ -20,6 +21,8 @@ const BANDS_TOP_DOWN: { value: Band; label: string }[] = [
   { value: 'base', label: 'Base' },
 ];
 
+const totalText = ({ agreed }: SnowRange) => (agreed === null ? 'No total' : inches(agreed));
+
 export function DetailPage() {
   const { id = '' } = useParams();
   return <Detail key={id} id={id} />;
@@ -27,6 +30,7 @@ export function DetailPage() {
 
 function Detail({ id }: { id: string }) {
   const { data, savedAt, error, reload } = useApi<MountainDetail>(`/mountains/${encodeURIComponent(id)}`);
+  const { settled } = useMe();
   const [band, setBand] = useState<Band>('summit');
   useTitle(data?.mountain.name);
 
@@ -41,12 +45,11 @@ function Detail({ id }: { id: string }) {
       );
     }
     if (error) return <ErrorState error={error} onRetry={reload} />;
-    return <Loading label="Loading forecast" />;
   }
+  if (!data || !settled) return <Loading label="Loading forecast" />;
 
-  const { mountain, nextByBand, days, digest, forecastAt } = data;
-  const summit24 = nextByBand?.summit[24];
-  const windowMax = scaleMax(BANDS.flatMap((b) => WINDOWS.map((w) => nextByBand?.[b][w])));
+  const { mountain, nextByBand, totalsByBand, days, digest, forecastAt } = data;
+  const next5 = totalsByBand?.[band].days1to5;
 
   return (
     <div className="detail">
@@ -59,7 +62,6 @@ function Detail({ id }: { id: string }) {
           <p className="hint">
             {mountain.region}. {forecastAt ? `Forecast updated ${age(forecastAt)}.` : 'No forecast yet.'}
           </p>
-          <FollowSection mountain={mountain} nextByBand={savedAt || isStale(data) ? null : nextByBand} />
         </header>
 
         {savedAt && <SavedNotice savedAt={savedAt} />}
@@ -70,41 +72,43 @@ function Detail({ id }: { id: string }) {
           </Notice>
         )}
 
-        {nextByBand && summit24 ? (
-          <section aria-label="Snow by elevation">
+        {totalsByBand && next5 ? (
+          <div>
             <p className="lead">
-              {summit24.agreed === null
-                ? 'No agreed amount for the next 24 hours'
-                : `${inches(summit24.agreed)} at the summit in the next 24 hours`}
+              {next5.agreed === null
+                ? 'No agreed amount for the next 5 days'
+                : `${inches(next5.agreed)} at the ${BAND_NAMES[band]} in the next 5 days`}
             </p>
-            <p className="lead-detail">{modelsSentence(summit24)}</p>
-            <PileKey />
-            <div className="column-heads">
-              <span>Elevation</span>
-              <div>
-                {WINDOWS.map((w) => (
-                  <span key={w}>{w} h</span>
-                ))}
-              </div>
-            </div>
-            <ul className="snow-rows">
-              {BANDS_TOP_DOWN.map((b) => (
-                <SnowRow
-                  key={b.value}
-                  next={nextByBand[b.value]}
-                  max={windowMax}
-                  label={
-                    <>
-                      <strong>{b.label}</strong>
-                      <span>{feet(mountain.elevationFt[b.value])}</span>
-                    </>
-                  }
-                />
-              ))}
-            </ul>
-          </section>
+            <p className="lead-detail">
+              {modelsSentence(next5)} {whenText(days, totalsByBand[band], band, localDate(mountain.timezone))}
+            </p>
+          </div>
         ) : (
           <Notice>We don't have a forecast for {mountain.name} yet. New forecasts load through the day.</Notice>
+        )}
+        <FollowSection mountain={mountain} nextByBand={savedAt || isStale(data) ? null : nextByBand} />
+
+        {totalsByBand && (
+          <section aria-labelledby="outlook-title">
+            <h2 id="outlook-title">Next 10 days</h2>
+            <Segmented
+              legend="Elevation, with its next 5 days"
+              options={BANDS_TOP_DOWN.map(({ value, label }) => ({
+                value,
+                label: (
+                  <>
+                    <b>{label}</b> <small>{feet(mountain.elevationFt[value])}</small>{' '}
+                    <b>{totalText(totalsByBand[value].days1to5)}</b>
+                  </>
+                ),
+              }))}
+              value={band}
+              onChange={setBand}
+            />
+            <PileKey />
+            <OutlookChart days={days} totals={totalsByBand[band]} band={band} timezone={mountain.timezone} />
+            <ModelTable days={days} totals={totalsByBand[band]} band={band} timezone={mountain.timezone} />
+          </section>
         )}
 
         {digest && (
@@ -117,15 +121,12 @@ function Detail({ id }: { id: string }) {
         )}
 
         {days.length > 0 && (
-          <section aria-labelledby="week-title">
-            <h2 id="week-title">Next 7 days</h2>
-            <Segmented legend="Elevation" options={BANDS_TOP_DOWN} value={band} onChange={setBand} />
-            <WeekChart days={days} band={band} timezone={mountain.timezone} />
-            <ModelTable days={days} band={band} timezone={mountain.timezone} />
+          <section aria-labelledby="weather-title">
+            <h2 id="weather-title">Weather at the summit</h2>
             <DailyWeather days={days} mountain={mountain} />
           </section>
         )}
-        <PastSnow days={data.pastDays} band={band} mountain={mountain} />
+        <PastSnow todaySoFar={data.todaySoFar} days={data.pastDays} band={band} mountain={mountain} />
       </div>
 
       <div className="detail-side">

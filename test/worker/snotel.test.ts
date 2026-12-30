@@ -44,6 +44,7 @@ it('reads a recorded response', async () => {
     sweIn: 10.3,
     tempF: 30.9,
     gainsIn: {},
+    gainToday: null,
   });
 });
 
@@ -103,6 +104,29 @@ it('measures each past day from midnight to midnight in the mountain timezone, n
     ],
   });
   expect(result!.gainsIn).toEqual({ '2026-12-26': 9, '2026-12-27': 0, '2026-12-28': 5 });
+});
+
+it('measures today from midnight to the latest reading, apart from the whole days', async () => {
+  const SNWD: Values = [
+    ['2026-12-27 23:00', 20],
+    ['2026-12-28 23:00', 22],
+    ['2026-12-29 09:00', 25],
+    ['2026-12-29 13:00', 27],
+    ['2026-12-29 14:00', null],
+  ];
+  const result = await conditions({ SNWD });
+  expect(result!.gainToday).toEqual({ date: '2026-12-29', gainIn: 5 });
+  expect(result!.gainsIn).toEqual({ '2026-12-28': 2 });
+
+  SNWD.push(['2026-12-29 14:00', 21]);
+  expect((await conditions({ SNWD }))!.gainToday).toEqual({ date: '2026-12-29', gainIn: 0 });
+});
+
+it('has no gain for today without a reading near midnight and a later one', async () => {
+  expect((await conditions({ SNWD: [['2026-12-29 03:00', 20], ['2026-12-29 14:00', 25]] }))!.gainToday).toBeNull();
+  // 00:30 in Denver. The latest reading is from before midnight.
+  const night = utc('2026-12-30T07:30:00Z');
+  expect((await conditions({ SNWD: [['2026-12-29 14:00', 20], ['2026-12-29 22:00', 25]] }, night))!.gainToday).toBeNull();
 });
 
 it('skips a false depth spike, now and in later comparisons', async () => {

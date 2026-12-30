@@ -1,6 +1,6 @@
 // Push notifications, plus an offline copy of the app and the last forecasts.
 // Raise the version to throw away what older workers cached.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL = `shell-${VERSION}`;
 const FORECASTS = `forecasts-${VERSION}`;
 

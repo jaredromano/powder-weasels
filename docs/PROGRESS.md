@@ -14,6 +14,7 @@ Status: `todo`, `doing`, `built` (tests pass), `reviewed` (independent review do
 | 7 | End-to-end tests, setup and deploy docs | `test/e2e`, `README.md`, `docs/DEPLOY.md` | reviewed |
 | 8 | Independent review and fixes | all | reviewed |
 | 9 | Past 7 days of snowfall, Ikon filter | `lib/snow-history`, `lib/snotel`, `ListPage`, `DayTables` | reviewed |
+| 10 | Ten-day daily outlook, 3/5/10-day control, today so far | `routes/forecast`, `jobs/refresh`, `ListPage`, `detail/` | reviewed |
 
 ## Needs you
 
@@ -24,18 +25,30 @@ Status: `todo`, `doing`, `built` (tests pass), `reviewed` (independent review do
 ## Verified on 2026-12-29
 
 - Type checks, unit tests, end-to-end tests and the production build pass.
-- With live data, all 38 mountains got a forecast and all 35 with a station got a depth reading.
+- With live data, all 38 mountains got a ten-day forecast and all 35 with a station got a depth reading, through the two separate refresh jobs.
 - The catalog covers every Colorado mountain on the 2026-27 Ikon Pass: Arapahoe Basin, Copper, Eldora, Steamboat, Winter Park and Aspen Snowmass's four.
-- Mammoth and Jackson Hole totals matched direct Open-Meteo requests within 0.03".
+- Snowbird and Palisades Tahoe: ten daily summit amounts and three group totals, per model, matched direct Open-Meteo requests within 0.01".
 - A real storm alert and digest reached desktop Chrome through Google's push service. Running each job again sent nothing.
+
+## UI check on 2026-12-29
+
+Went through every page on phone, tablet and desktop sizes, light and dark. Fixed:
+
+- Mountain page: "All three models agree" now follows the 5-day headline, not the days 6-10 sentence.
+- Joining or leaving in another tab shows up on return, and joining again on the same device keeps the member.
+- Blocking notifications later now shows a warning on the mountain page and digest card.
+- Warnings about a failed refresh clear when the connection returns.
+- The list keeps its place when the number of days changes, and pages move less while opening.
+- Enlarged pages and text up to 200% fit phones, and "10 days" stays on one line on tablets.
+- The alert's − and + count from the typed number, and small past amounts read "<1″" instead of "~<1″".
 
 ## Known limits and follow-ups
 
 Not tested yet:
 
 - Nothing has been deployed: remote migrations, real cron triggers and free-plan CPU time are unproven.
-- `GET /mountains` CPU time was only measured locally. Check it after deploying too.
-- Alert and digest runs are close to the 10 ms CPU limit: about 8-10 ms for 8 sends on a first run (local estimate), sometimes 11-12 ms. Check after deploying.
+- CPU time was only measured on a laptop in Node, outside the Workers runtime and without cold starts. The free limit is 10 ms. `GET /mountains` took about 6.5 ms, a forecast refresh 5, a snow refresh 3 and an alert run with nothing to send 6-7.
+- Alert and digest runs that send to 8 devices are the likeliest to go over: 17 and 11-13 ms in the same test. Most of that is encryption, which Node may overstate. Look for "exceeded CPU" after deploying; `docs/DEPLOY.md` says what to lower.
 - iPhone and Android install, permission and delivery need real phones; iPhone steps come from published descriptions.
 - Gemini text has only been tested against fake responses.
 - Screen readers and high-contrast mode are untested.
@@ -46,6 +59,9 @@ Known limits:
 - Elevation changes only rain or snow and snow density, so favored summits can get more than shown.
 - Several snow stations are a poor match: Whitefish's is 19 mi away, Buttermilk's 17 mi, Snowbasin's 14 mi, Aspen Mountain's 12 mi, and Sun Valley's sits near the base.
 - Mammoth, Stowe and Whistler have no snow station.
+- From a mountain's midnight until its next refresh, up to about 3 h, day 10 and the days 6-10 total have no data. Its 7-day snowfall comes from the models, because yesterday's station gain isn't in yet.
+- Day 10 often rests on two models, because GEM can end before that day is over. The range then says "2 models".
+- Bars in the list share one scale for the days shown, so their heights change with the number of days. The scale is a square root: twice the height means four times the snow.
 - Past snowfall is approximate: station gains miss snow that settled the same day, and models miss some mountain snow. Totals can differ by 2-3 times.
 - Snow depth can lag about three readings after a real jump of more than 10" in one reading, because such jumps are treated as sensor errors. An error lasting longer than that still shows.
 - The Ikon list is for 2026-27 and needs a check each season.
@@ -58,6 +74,7 @@ Known limits:
 - If the first check after opening the app fails, a device with notifications on says it isn't set up until "Try again" or the next return to the app. Alerts still arrive.
 - Alerts and digests go to 8 devices per run. In a big storm, 50 alerts take about an hour. Digests reach at most 64 devices per timezone each morning.
 - An app left open keeps its old code until it is reopened.
+- If the first sign-in check takes over 2 seconds, the pages still move down a little when it finishes. The mountain page also moves when it finds that notifications on this device were blocked since last time.
 
 Ideas:
 

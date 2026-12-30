@@ -1,7 +1,7 @@
 import { MOUNTAINS_BY_ID } from '../../shared/mountains.ts';
 import { STALE_AFTER_HOURS, type Band, type SnowRange, type WindowHours } from '../../shared/types.ts';
 import type { Env } from '../env.ts';
-import { loadForecasts, nextWindow } from '../lib/forecast-store.ts';
+import { loadSnowForecasts, nextWindow } from '../lib/forecast-store.ts';
 import { localTime } from '../lib/local-time.ts';
 import { loadPushTargets, sendMessages, type PushMessage } from '../lib/push.ts';
 import { inchRange } from '../lib/snow-text.ts';
@@ -52,7 +52,7 @@ export async function runAlerts(env: Env, now: number): Promise<void> {
   );
   const follows = allFollows.filter((f) => awake.has(f.timezone));
   const forecasts = new Map(
-    (await loadForecasts(env, [...new Set(follows.map((f) => f.mountain_id))]))
+    (await loadSnowForecasts(env, [...new Set(follows.map((f) => f.mountain_id))]))
       .filter((f) => now - f.fetchedAt <= STALE_AFTER_HOURS * 3600)
       .map((f) => [f.mountainId, f.data]),
   );

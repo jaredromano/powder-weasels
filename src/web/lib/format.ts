@@ -37,8 +37,14 @@ export function rangeText(range: SnowRange | null): RangeText {
   const amount = inches(range.agreed);
   const low = inches(range.low!);
   const high = inches(range.high!);
+  const spread = `${low.replace('″', '')}–${high}`;
+  if (totals.length === 2) {
+    return low === high
+      ? { amount, spread: '2 models agree', spoken: `${amount}, both available models agree` }
+      : { amount, spread: `2 models: ${spread}`, spoken: `${amount}, two models range from ${low} to ${high}` };
+  }
   if (low === high) return { amount, spread: 'All agree', spoken: `${amount}, all models agree` };
-  return { amount, spread: `${low.replace('″', '')}–${high}`, spoken: `${amount}, models range from ${low} to ${high}` };
+  return { amount, spread, spoken: `${amount}, models range from ${low} to ${high}` };
 }
 
 export function modelsSentence(range: SnowRange): string {
@@ -74,10 +80,13 @@ export function localDate(timezone: string, now = Date.now()): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(now);
 }
 
-/** A calendar date has no timezone, so it is formatted as UTC to keep it from shifting a day. */
-export function dayName(date: string, today: string, style: 'short' | 'long' = 'short'): string {
-  const options: Intl.DateTimeFormatOptions =
-    style === 'short' ? { weekday: 'short' } : { weekday: 'long', month: 'short', day: 'numeric' };
-  if (date === today && style === 'short') return 'Today';
-  return new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' }).format(Date.parse(date));
+// A calendar date has no timezone, so it is formatted as UTC to keep it from shifting a day.
+const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
+const fullDate = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+export function dayName(date: string, today: string, style: 'short' | 'dated' | 'long' = 'short'): string {
+  if (style === 'long') return fullDate.format(Date.parse(date));
+  if (date === today) return 'Today';
+  const name = weekday.format(Date.parse(date));
+  return style === 'short' ? name : `${name} ${Number(date.slice(8))}`;
 }

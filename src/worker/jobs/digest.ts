@@ -1,7 +1,7 @@
 import { MOUNTAINS_BY_ID } from '../../shared/mountains.ts';
-import { MODELS, STALE_AFTER_HOURS, WINDOWS, type ModelId, type Mountain, type SnowRange } from '../../shared/types.ts';
+import { MODELS, STALE_AFTER_HOURS, WINDOWS, type Mountain, type SnowRange } from '../../shared/types.ts';
 import type { Env } from '../env.ts';
-import { loadSummitForecasts, rangeOf, type SummitForecast } from '../lib/forecast-store.ts';
+import { type HourlyByModel, loadSummitForecasts, rangeOf, type SummitForecast } from '../lib/forecast-store.ts';
 import { writeDigests, type DigestFacts } from '../lib/gemini.ts';
 import { localTime } from '../lib/local-time.ts';
 import { loadPushTargets, sendMessages, type PushMessage } from '../lib/push.ts';
@@ -88,7 +88,7 @@ async function recordSends(env: Env, sent: MemberDigest[]): Promise<void> {
 /** Mountains with a current forecast, snowiest first. */
 async function loadMountainDigests(env: Env, now: number, mountainIds: string[]): Promise<MountainDigest[]> {
   const digests: MountainDigest[] = [];
-  for (const { mountainId, fetchedAt, data } of await loadSummitForecasts(env, mountainIds)) {
+  for (const { mountainId, fetchedAt, data } of await loadSummitForecasts(env, mountainIds, now)) {
     const mountain = MOUNTAINS_BY_ID.get(mountainId);
     if (!mountain || now - fetchedAt > STALE_AFTER_HOURS * 3600) continue;
     try {
@@ -151,11 +151,9 @@ function digestFacts(mountain: Mountain, data: SummitForecast, now: number): Dig
     const { agreed, low, high } = nextHours(data, now, hours);
     snowIn[`next${hours}h`] = { agreed, low, high };
   }
-  const first = Math.max(0, Math.floor((now - data.startHour) / 3600));
-  const next24 = (byModel: Record<ModelId, (number | null)[]>) =>
-    MODELS.flatMap((model) => byModel[model].slice(first, first + 24)).filter((value) => value !== null);
-  const temps = next24(data.tempF);
-  const winds = next24(data.windMph);
+  const readings = (byModel: HourlyByModel) => MODELS.flatMap((model) => byModel[model]).filter((value) => value !== null);
+  const temps = readings(data.tempF);
+  const winds = readings(data.windMph);
   return {
     id: mountain.id,
     name: mountain.name,

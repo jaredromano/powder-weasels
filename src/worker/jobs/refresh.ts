@@ -11,9 +11,12 @@ const RETRY_AFTER = 30 * 60;
 
 type Table = 'forecasts' | 'conditions' | 'snow_history';
 
-export async function runRefresh(env: Env, now: number): Promise<void> {
+export async function runForecastRefresh(env: Env, now: number): Promise<void> {
+  await refresh(env, now, 'forecasts', MOUNTAINS, (due) => fetchForecasts(due, now));
+}
+
+export async function runSnowRefresh(env: Env, now: number): Promise<void> {
   await Promise.all([
-    refresh(env, now, 'forecasts', MOUNTAINS, (due) => fetchForecasts(due, now)),
     refresh(env, now, 'conditions', MOUNTAINS.filter((m) => m.snotel), (due) => fetchConditions(due, now)),
     refresh(env, now, 'snow_history', MOUNTAINS, fetchHistory),
   ]);

@@ -80,13 +80,22 @@ Secrets take effect right away. You don't need to deploy again.
 
 ### 5. Check it
 
-Timed jobs can take up to 15 minutes to start after the first deploy. Then three mountains load every 10 minutes, so the full list takes about two hours. To count the loaded ones:
+Timed jobs can take up to 15 minutes to start after the first deploy. Then three mountains load every 10 minutes, so the full list takes about two hours. To count the mountains with a forecast:
 
 ```powershell
 npx wrangler d1 execute DB --remote --command "SELECT COUNT(*) AS loaded FROM forecasts WHERE data_json IS NOT NULL"
 ```
 
-To see each run, open the [Cloudflare dashboard](https://dash.cloudflare.com), go to **Workers & Pages**, pick **powder-pals**, then **Settings**. Under **Trigger Events**, choose **View events**. Errors the app handles, such as a failed forecast request, don't show there as failed runs. Find those under **Observability**. To watch live instead, run this and press Ctrl+C to stop:
+To see each run, open the [Cloudflare dashboard](https://dash.cloudflare.com), go to **Workers & Pages**, pick **powder-pals**, then **Settings**. Under **Trigger Events**, choose **View events**. The four jobs are:
+
+| Schedule | Job |
+|---|---|
+| `*/10 * * * *` | Loads forecasts |
+| `3-59/10 * * * *` | Loads snow stations and past snowfall |
+| `5,15,25,35,45,55 * * * *` | Sends storm alerts |
+| `15,45 * * * *` | Sends the morning digest |
+
+Errors the app handles, such as a failed forecast request, don't show there as failed runs. Find those under **Observability**. To watch live instead, run this and press Ctrl+C to stop:
 
 ```powershell
 npx wrangler tail powder-pals
@@ -158,12 +167,12 @@ Look in the dashboard a day after the first deploy and again when a storm sets o
 | 10 ms of processor time per run | **powder-pals**, **Metrics**, CPU time |
 | 100,000 requests a day | **powder-pals**, **Metrics**, requests |
 | 5 million database rows read and 100,000 written a day | The **powder-pals** D1 database, **Metrics**, Row Metrics |
-| 5 timed jobs per account (this app uses 3) | **powder-pals**, **Settings**, Trigger Events |
+| 5 timed jobs per account (this app uses 4) | **powder-pals**, **Settings**, Trigger Events |
 
 Processor time is the one most likely to matter. If runs fail with "exceeded CPU":
 
 - For the alert or digest job, lower `MAX_SENDS_PER_RUN` in `src/worker/lib/push.ts` from 8, but not below 5, or members with 5 devices get nothing. This helps the digest less, because part of its time goes to preparing the texts.
-- For the refresh job, lower `BATCH` in `src/worker/jobs/refresh.ts` from 3 to 2. With 38 mountains, each then updates about every 3 hours 10 minutes.
+- For either refresh job, lower `BATCH` in `src/worker/jobs/refresh.ts` from 3 to 2. Both jobs share it. With 38 mountains, each then updates about every 3 hours 10 minutes.
 
 Then deploy again. Cloudflare's paid Workers plan also raises the limit.
 

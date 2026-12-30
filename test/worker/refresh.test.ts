@@ -1,6 +1,10 @@
+/// <reference types="vite/client" />
+import { createScheduledController } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { runRefresh } from '../../src/worker/jobs/refresh.ts';
+import worker from '../../src/worker/index.ts';
+import { runForecastRefresh, runSnowRefresh } from '../../src/worker/jobs/refresh.ts';
+import wranglerConfig from '../../wrangler.jsonc?raw';
 import snotelFixture from './fixtures/snotel.json';
 import { mountain, openMeteoHistory, openMeteoLocation, useCatalog, utc } from './forecast-helpers.ts';
 
@@ -49,31 +53,56 @@ const fetchedAt = async (table: Table = 'forecasts') =>
   Object.fromEntries((await rows(table)).map((r) => [r.id, r.fetched]));
 
 it('refreshes three mountains per run with one request per queue, then the rest', async () => {
-  await runRefresh(env, NOW);
-  expect(upstream).toHaveBeenCalledTimes(3);
+  await runForecastRefresh(env, NOW);
+  expect(upstream).toHaveBeenCalledTimes(1);
   expect(await fetchedAt()).toEqual({ a: NOW, b: NOW, c: NOW });
+  await runSnowRefresh(env, NOW);
+  expect(upstream).toHaveBeenCalledTimes(3);
   expect(await fetchedAt('snow_history')).toEqual({ a: NOW, b: NOW, c: NOW });
   expect(await fetchedAt('conditions')).toEqual({ a: NOW, b: NOW, c: NOW });
   expect(JSON.parse((await rows('conditions'))[0]!.data!)).toMatchObject({ depthIn: 30 });
 
-  await runRefresh(env, NOW + 10 * MIN);
+  await runForecastRefresh(env, NOW + 10 * MIN);
   expect(await fetchedAt()).toEqual({ a: NOW, b: NOW, c: NOW, d: NOW + 10 * MIN });
   // Nothing was due at SNOTEL: d has no station.
+  await runSnowRefresh(env, NOW + 10 * MIN);
   expect(upstream).toHaveBeenCalledTimes(5);
 
-  await runRefresh(env, NOW + 20 * MIN);
+  await runForecastRefresh(env, NOW + 20 * MIN);
+  await runSnowRefresh(env, NOW + 20 * MIN);
   expect(upstream).toHaveBeenCalledTimes(5);
-  await runRefresh(env, NOW + 180 * MIN);
+  await runForecastRefresh(env, NOW + 180 * MIN);
   expect(await fetchedAt()).toMatchObject({ a: NOW + 180 * MIN, d: NOW + 10 * MIN });
 });
 
+it.each<[string, Table[]]>([
+  ['*/10 * * * *', ['forecasts']],
+  ['3-59/10 * * * *', ['conditions', 'snow_history']],
+])('cron %s refreshes only %j', async (cron, tables) => {
+  await worker.scheduled(createScheduledController({ cron, scheduledTime: NOW * 1000 }), env);
+  const attempted = [];
+  for (const table of ['forecasts', 'conditions', 'snow_history'] as const) if ((await rows(table)).length > 0) attempted.push(table);
+  expect(attempted).toEqual(tables);
+});
+
+it('has a job for every cron in wrangler.jsonc', async () => {
+  const crons = JSON.parse(/"crons": (\[.*\])/.exec(wranglerConfig)![1]!) as string[];
+  expect(crons).toHaveLength(4);
+  const prepare = vi.spyOn(env.DB, 'prepare');
+  for (const cron of crons) {
+    prepare.mockClear();
+    await worker.scheduled(createScheduledController({ cron, scheduledTime: NOW * 1000 }), env);
+    expect(prepare, cron).toHaveBeenCalled();
+  }
+});
+
 it('keeps old data on a 429, moves on to other mountains and retries after 30 minutes', async () => {
-  await runRefresh(env, NOW);
+  await runForecastRefresh(env, NOW);
   const before = await rows('forecasts');
 
   const later = NOW + 200 * MIN;
   openMeteo = () => Response.json({ error: true, reason: 'Too many requests' }, { status: 429 });
-  await runRefresh(env, later); // d first (never tried), then a and b
+  await runForecastRefresh(env, later); // d first (never tried), then a and b
   const after = await rows('forecasts');
   expect(after.map((r) => [r.id, r.fetched, r.attempted])).toEqual([
     ['a', NOW, later],
@@ -82,12 +111,11 @@ it('keeps old data on a 429, moves on to other mountains and retries after 30 mi
     ['d', null, later],
   ]);
   expect(after[0]!.data).toBe(before[0]!.data);
-  expect(await fetchedAt('conditions')).toMatchObject({ a: later });
 
   openMeteo = healthyForecast;
-  await runRefresh(env, later + 10 * MIN);
+  await runForecastRefresh(env, later + 10 * MIN);
   expect(await fetchedAt()).toEqual({ a: NOW, b: NOW, c: later + 10 * MIN, d: null });
-  await runRefresh(env, later + 30 * MIN);
+  await runForecastRefresh(env, later + 30 * MIN);
   expect(await fetchedAt()).toMatchObject({ a: later + 30 * MIN, b: later + 30 * MIN, d: later + 30 * MIN });
 });
 
@@ -96,7 +124,7 @@ it('stores the good mountains when one comes back unusable', async () => {
     Response.json(
       url.searchParams.get('latitude')!.split(',').map((lat) => (lat === '41' ? { hourly: {} } : openMeteoLocation(NOW))),
     );
-  await runRefresh(env, NOW);
+  await runForecastRefresh(env, NOW);
   expect((await rows('forecasts')).map((r) => [r.id, r.fetched, r.attempted])).toEqual([
     ['a', NOW, NOW],
     ['b', null, NOW],
@@ -104,34 +132,34 @@ it('stores the good mountains when one comes back unusable', async () => {
   ]);
 });
 
-it('a SNOTEL failure keeps old conditions and does not affect forecasts', async () => {
-  await runRefresh(env, NOW);
+it('a SNOTEL failure keeps old conditions and does not affect past snowfall', async () => {
+  await runSnowRefresh(env, NOW);
   snotel = () => new Response('<html>maintenance</html>');
-  await runRefresh(env, NOW + 180 * MIN);
+  await runSnowRefresh(env, NOW + 180 * MIN);
   expect((await rows('conditions'))[0]).toMatchObject({ fetched: NOW, attempted: NOW + 180 * MIN, data: expect.any(String) });
-  expect(await fetchedAt()).toMatchObject({ a: NOW + 180 * MIN });
+  expect(await fetchedAt('snow_history')).toMatchObject({ a: NOW + 180 * MIN });
 });
 
-it('stores past snowfall in inches, and its failure does not affect forecasts', async () => {
-  await runRefresh(env, NOW);
+it('stores past snowfall in inches, and its failure does not affect conditions', async () => {
+  await runSnowRefresh(env, NOW);
   const [first] = await rows('snow_history');
   const stored = JSON.parse(first!.data!);
   expect(stored.dates).toEqual(['2026-12-28', '2026-12-29']);
   expect(stored.snowIn.summit).toEqual({ gfs: [1, 0], ecmwf: [1, 0], gem: [1, 0] });
 
   history = () => new Response('busy', { status: 429 });
-  await runRefresh(env, NOW + 180 * MIN);
+  await runSnowRefresh(env, NOW + 180 * MIN);
   expect((await rows('snow_history'))[0]).toMatchObject({ fetched: NOW, attempted: NOW + 180 * MIN, data: first!.data });
-  expect(await fetchedAt()).toMatchObject({ a: NOW + 180 * MIN });
+  expect(await fetchedAt('conditions')).toMatchObject({ a: NOW + 180 * MIN });
 });
 
 it('clears conditions once a station goes quiet', async () => {
-  await runRefresh(env, NOW);
-  await runRefresh(env, NOW + 30 * 3600);
+  await runSnowRefresh(env, NOW);
+  await runSnowRefresh(env, NOW + 30 * 3600);
   expect((await rows('conditions'))[0]).toMatchObject({ fetched: NOW + 30 * 3600, data: null });
 });
 
 it('stores compact JSON', async () => {
-  await runRefresh(env, NOW);
-  expect((await rows('forecasts'))[0]!.data!.length).toBeLessThan(20_000);
+  await runForecastRefresh(env, NOW);
+  expect((await rows('forecasts'))[0]!.data!.length).toBeLessThan(30_000);
 });

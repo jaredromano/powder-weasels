@@ -2,15 +2,15 @@
 
 A private snow app for a group of friends. It installs from a link on Android and iPhone, with no app store.
 
+- Snowfall for each of the next ten days at the base, middle and summit of 38 mountains, from three weather models
 - Snowfall over the last seven days, measured at snow stations and estimated by the models
 - A filter for Ikon Pass mountains
-- Snowfall forecasts for the base, middle and summit of 38 mountains, from three weather models
 - Measured snow depth from the nearest SNOTEL station
 - Storm alerts at the amount each person picks
 - An optional morning digest
 - A shared "who's in" list of ski days
 
-It runs on Cloudflare's free plan: one Worker, one D1 database and three timed jobs.
+It runs on Cloudflare's free plan: one Worker, one D1 database and four timed jobs.
 
 | To | Read |
 |---|---|
@@ -35,15 +35,16 @@ npm run build
 npm run dev:api
 ```
 
-Open http://localhost:8787. There are no forecasts yet, because timed jobs don't run by themselves locally. Start them from a second PowerShell window. Each refresh loads three mountains, so repeat the first line for more:
+Open http://localhost:8787. There are no forecasts yet, because timed jobs don't run by themselves locally. Start them from a second PowerShell window. The first line loads forecasts and the second loads snow stations and past snowfall, three mountains at a time. Repeat both for more:
 
 ```powershell
 curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/10+*+*+*+*"
+curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=3-59/10+*+*+*+*"
 curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=5,15,25,35,45,55+*+*+*+*"
 curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=15,45+*+*+*+*"
 ```
 
-The second line runs storm alerts and the third runs the digest. Alerts only go out from 6 am to 10 pm and digests from 6 to 10 am, in the member's timezone.
+The third line runs storm alerts and the fourth runs the digest. Alerts only go out from 6 am to 10 pm and digests from 6 to 10 am, in the member's timezone.
 
 To work on the web app with live reload, keep `npm run dev:api` running, run `npm run dev` in another window and open http://localhost:5173.
 
@@ -58,7 +59,7 @@ To work on the web app with live reload, keep `npm run dev:api` running, run `np
 
 ## Add a mountain
 
-Add it to `src/shared/mountains.ts`, run the verify script, then deploy. The next refresh picks it up. The refresh job can keep about 50 mountains current.
+Add it to `src/shared/mountains.ts`, run the verify script, then deploy. It loads within a few refreshes. The refresh jobs can keep about 50 mountains current.
 
 ## Data
 

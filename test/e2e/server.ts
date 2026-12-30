@@ -3,9 +3,9 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { MOUNTAINS } from '../../src/shared/mountains.ts';
-import { BANDS } from '../../src/shared/types.ts';
+import { BANDS, FORECAST_DAYS } from '../../src/shared/types.ts';
 import { localDays } from '../../src/worker/lib/local-days.ts';
-import { INVITE_CODE, NO_FORECAST, OLD_FORECAST, SNOWY } from './data.ts';
+import { INVITE_CODE, NO_FORECAST, OLD_FORECAST, PAST_FROM_MODELS, SNOWY, SNOWY_LATER } from './data.ts';
 
 const port = process.argv[2]!;
 const DIR = '.wrangler/e2e';
@@ -35,14 +35,25 @@ spawn(
   { stdio: 'inherit', env },
 );
 
+function byModel(hourly: (perHour: number) => number[]) {
+  return { gfs: hourly(0.5), ecmwf: hourly(0.25), gem: hourly(0.125) };
+}
+
 function seedSql(): string {
   const forecasts = MOUNTAINS.filter((m) => m.id !== NO_FORECAST).map((m) => {
-    const days = localDays(m.timezone, now, 7);
+    const days = localDays(m.timezone, now, FORECAST_DAYS);
     const startHour = days[0]!.start;
     const hours = (days.at(-1)!.end - startHour) / 3600;
     const every = (value: number) => Array<number>(hours).fill(value);
-    // Per day: GFS 12", ECMWF 6", GEM 3". Two models reach 6".
-    const snow = m.id === SNOWY ? { gfs: every(0.5), ecmwf: every(0.25), gem: every(0.125) } : { gfs: every(0), ecmwf: every(0), gem: every(0) };
+    const during = (from: number, to: number, value: number) =>
+      every(0).map((_, i) => (startHour + i * 3600 >= from && startHour + i * 3600 < to ? value : 0));
+    const hourNow = now - (now % 3600);
+    const snow =
+      m.id === SNOWY
+        ? byModel((perHour) => during(hourNow, hourNow + 48 * 3600, perHour))
+        : m.id === SNOWY_LATER
+          ? byModel((perHour) => during(days[6]!.start, days[7]!.end, perHour))
+          : { gfs: every(0), ecmwf: every(0), gem: every(0) };
     const data = {
       startHour,
       snowIn: Object.fromEntries(BANDS.map((band) => [band, snow])),
@@ -56,9 +67,6 @@ function seedSql(): string {
   const { snotel } = MOUNTAINS.find((m) => m.id === SNOWY)!;
   const today = localDays('America/Denver', now, 1)[0]!.date;
   const past = localDays('America/Denver', now, 7, -7).map((d) => d.date);
-  const daily = (value: number) => [...past.map(() => value), 0];
-  const snow = { gfs: daily(2), ecmwf: daily(1), gem: daily(0.5) };
-  const history = { dates: [...past, today], snowIn: { base: snow, mid: snow, summit: snow } };
   const conditions = {
     stationName: snotel!.name,
     stationElevationFt: snotel!.elevationFt,
@@ -70,10 +78,21 @@ function seedSql(): string {
     sweIn: 18.4,
     tempF: 19,
     gainsIn: Object.fromEntries(past.map((date, i) => [date, i === 6 ? 9 : 0])),
+    gainToday: { date: today, gainIn: 3 },
   };
   return [
     ...forecasts,
     `INSERT INTO conditions VALUES ('${SNOWY}', ${now}, ${now}, '${JSON.stringify(conditions)}');`,
-    `INSERT INTO snow_history VALUES ('${SNOWY}', ${now}, ${now}, '${JSON.stringify(history)}');`,
+    historySql(SNOWY, 1),
+    ...Object.entries(PAST_FROM_MODELS).map(([id, perDay]) => historySql(id, perDay)),
   ].join('\n');
+}
+
+function historySql(id: string, perDay: number): string {
+  const { timezone } = MOUNTAINS.find((m) => m.id === id)!;
+  const dates = localDays(timezone, now, 8, -7).map((d) => d.date);
+  const daily = (value: number) => dates.map((_, i) => (i < 7 ? value : 0));
+  const snow = { gfs: daily(perDay * 2), ecmwf: daily(perDay), gem: daily(perDay / 2) };
+  const history = { dates, snowIn: { base: snow, mid: snow, summit: snow } };
+  return `INSERT INTO snow_history VALUES ('${id}', ${now}, ${now}, '${JSON.stringify(history)}');`;
 }

@@ -10,6 +10,12 @@ export type ModelId = (typeof MODELS)[number];
 export const WINDOWS = [24, 48, 72] as const;
 export type WindowHours = (typeof WINDOWS)[number];
 
+export const FORECAST_DAYS = 10;
+
+export const DAY_GROUPS = ['days1to3', 'days1to5', 'days6to10'] as const;
+export type DayGroup = (typeof DAY_GROUPS)[number];
+export type GroupTotals = Record<DayGroup, SnowRange>;
+
 export interface Mountain {
   id: string; // kebab-case slug
   name: string;
@@ -51,8 +57,8 @@ export interface MountainSummary {
   mountain: Mountain;
   forecastAt: string | null; // ISO UTC, null before the first fetch
   stale: boolean; // forecast older than STALE_AFTER_HOURS, or missing
-  /** Summit totals from now. */
-  next: Record<WindowHours, SnowRange> | null;
+  /** At the summit. `days` holds FORECAST_DAYS entries from today, which counts from now. */
+  outlook: { days: { date: string; snow: SnowRange }[]; totals: GroupTotals } | null;
   conditions: Conditions | null;
   /** Snow over the last seven whole days: station depth gains where a station is near, else the models at the summit. */
   pastWeek: { amountIn: number; source: 'station' | 'models' } | null;
@@ -68,6 +74,7 @@ export interface PastDay {
 
 export interface DayForecast {
   date: string; // YYYY-MM-DD in the mountain's timezone
+  /** Today counts from now. The weather fields cover the whole day. */
   snow: Record<Band, SnowRange>;
   /** Median across available models, summit. */
   summitHighF: number | null;
@@ -79,7 +86,10 @@ export interface DayForecast {
 
 export interface MountainDetail extends MountainSummary {
   nextByBand: Record<Band, Record<WindowHours, SnowRange>> | null;
+  totalsByBand: Record<Band, GroupTotals> | null;
   days: DayForecast[];
+  /** Today up to now: models from the forecast, station gain since midnight. */
+  todaySoFar: PastDay;
   /** The last seven whole days, newest first. */
   pastDays: PastDay[];
   /** AI-written text from today's digest, and when the forecast it describes was fetched (ISO UTC). */

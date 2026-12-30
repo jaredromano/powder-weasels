@@ -9,6 +9,7 @@ import {
   requireMember,
   requireSameOrigin,
   secretsMatch,
+  sessionMember,
   setSessionCookie,
   unauthenticated,
   type MemberEnv,
@@ -63,6 +64,13 @@ memberRoutes.post('/join', async (c) => {
   if (!inviteCode) return fail(c, 503, 'join_closed', 'Joining is closed right now.');
   const body = await readBody(c, joinBody);
   if (body instanceof Response) return body;
+
+  // Joining from a second window must not replace the member, who could then never be removed.
+  const member = await sessionMember(c);
+  if (member) {
+    c.set('member', member);
+    return writeAndReturnMe(c);
+  }
 
   const db = c.env.DB;
   const now = unixNow();

@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { expect, it } from 'vitest';
-import { loadForecasts, nextWindow, snowRange } from '../../src/worker/lib/forecast-store.ts';
+import { loadForecast, loadSnowForecasts, loadSummitForecasts, nextWindow, rangeOf, snowRange } from '../../src/worker/lib/forecast-store.ts';
 import { localDays } from '../../src/worker/lib/local-days.ts';
 import { storedForecast, utc } from './forecast-helpers.ts';
 
@@ -51,8 +51,32 @@ it('loads only the requested mountains that have data', async () => {
     insert.bind('b', 100, JSON.stringify(data)),
     insert.bind('c', null, null),
   ]);
-  expect(await loadForecasts(env, ['a', 'c', 'missing'])).toEqual([{ mountainId: 'a', fetchedAt: 100, data }]);
-  expect(await loadForecasts(env, [])).toEqual([]);
+  const { startHour, snowIn } = data;
+  expect(await loadSnowForecasts(env, ['a', 'c', 'missing'])).toEqual([{ mountainId: 'a', fetchedAt: 100, data: { startHour, snowIn } }]);
+  expect(await loadSnowForecasts(env, [])).toEqual([]);
+  expect(await loadForecast(env, 'a')).toEqual({ mountainId: 'a', fetchedAt: 100, data });
+  expect(await loadForecast(env, 'c')).toBeNull();
+});
+
+it('loads only the hours ahead for the digest, with the same totals', async () => {
+  const data = storedForecast(START, 240);
+  data.snowIn.summit.gfs = data.snowIn.summit.gfs.map((_, i) => i / 10);
+  data.snowIn.summit.ecmwf[80] = null;
+  data.summitTempF.gfs = data.summitTempF.gfs.map((_, i) => i);
+  await env.DB.prepare('INSERT INTO forecasts VALUES (?, 100, 0, ?)').bind('digest', JSON.stringify(data)).run();
+
+  const now = START + 10.5 * HOUR;
+  const [loaded] = await loadSummitForecasts(env, ['digest', 'missing'], now);
+  const { startHour, snowIn, tempF, windMph } = loaded!.data;
+  expect(startHour).toBe(START + 10 * HOUR);
+  expect(snowIn.gfs).toHaveLength(73);
+  expect(rangeOf(snowIn, startHour, now, now + 72 * HOUR)).toEqual(nextWindow(data, 'summit', now, 72));
+  expect(tempF.gfs).toEqual(Array.from({ length: 24 }, (_, i) => 10 + i));
+  expect(windMph.ecmwf).toEqual(Array(24).fill(40));
+
+  // Close to the end of the data, the window isn't covered.
+  const [late] = await loadSummitForecasts(env, ['digest'], START + 200 * HOUR);
+  expect(rangeOf(late!.data.snowIn, late!.data.startHour, START + 200 * HOUR, START + 272 * HOUR).agreed).toBeNull();
 });
 
 it('finds local days across DST changes', () => {

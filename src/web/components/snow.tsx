@@ -1,71 +1,69 @@
-import type { ReactNode } from 'react';
-import { type SnowRange, type WindowHours, WINDOWS } from '../../shared/types.ts';
+import type { SnowRange } from '../../shared/types.ts';
 import { age, rangeText } from '../lib/format.ts';
+import type { BarHeight } from '../lib/scale.ts';
 import { Notice } from './ui.tsx';
 
-/** Snow piled to `max`: solid where every model reaches, lighter where two do, faint where one does. */
-export function Pile({ range, max }: { range: SnowRange | null; max: number }) {
+/** Snow piled up: solid where every model reaches, lighter where two do, faint where one does. */
+function Pile({ range, height }: { range: SnowRange; height: BarHeight }) {
   const layers = [
-    ['one', range?.high],
-    ['two', range?.agreed],
-    ['all', range?.agreed == null ? null : range.low],
+    ['one', range.high],
+    ['two', range.agreed],
+    ['all', Object.values(range.byModel).includes(null) ? null : range.low],
   ] as const;
   return (
     <div className="pile" aria-hidden="true">
       {layers.map(([name, value]) =>
-        value ? <div key={name} className={`pile-${name}`} style={{ height: `${(value / max) * 100}%` }} /> : null,
+        value !== null && value >= 0.05 ? <div key={name} className={`pile-${name}`} style={{ height: `${height(value)}%` }} /> : null,
       )}
     </div>
   );
 }
 
-/** The next 24, 48 and 72 hours side by side on one scale. */
-export function SnowBays({ next, max }: { next: Record<WindowHours, SnowRange> | null; max: number }) {
+/** Hidden from screen readers: callers give the day's full text. */
+export function DayColumn({ range, height, name }: { range: SnowRange; height: BarHeight; name: string }) {
+  const { amount } = rangeText(range);
   return (
-    <div className="bays">
-      {WINDOWS.map((hours) => {
-        const range = next?.[hours] ?? null;
-        const text = rangeText(range);
-        return (
-          <div key={hours} className="bay">
-            <span className="visually-hidden">
-              Next {hours} hours: {text.spoken}.
-            </span>
-            <span className="bay-amount" aria-hidden="true">
-              {text.amount}
-            </span>
-            <span className="bay-spread" aria-hidden="true">
-              {text.spread}
-            </span>
-            <Pile range={range} max={max} />
-          </div>
-        );
-      })}
-    </div>
+    <>
+      {range.high === null ? (
+        <span className="day-missing" aria-hidden="true">
+          No data
+        </span>
+      ) : (
+        <Pile range={range} height={height} />
+      )}
+      <span className="day-name" aria-hidden="true">
+        {name}
+      </span>
+      <span className={amount === '0″' ? 'day-amount day-zero' : 'day-amount'} aria-hidden="true">
+        {amount}
+      </span>
+    </>
   );
 }
 
-export function SnowRow({
-  label,
-  next,
-  max,
-}: {
-  label: ReactNode;
-  next: Record<WindowHours, SnowRange> | null;
-  max: number;
-}) {
+export function GroupTotal({ range }: { range: SnowRange }) {
+  // One missing day leaves no total, though the other days have amounts.
+  const text =
+    range.high === null
+      ? { amount: '–', spread: 'No total', spoken: 'no total, some days are missing' }
+      : rangeText(range);
   return (
-    <li className="snow-row">
-      <div className="snow-row-label">{label}</div>
-      <SnowBays next={next} max={max} />
-    </li>
+    <>
+      <span className="visually-hidden">{text.spoken}. </span>
+      <span className="total-amount" aria-hidden="true">
+        {text.amount}
+      </span>{' '}
+      <span className="total-spread" aria-hidden="true">
+        {text.spread}
+      </span>
+    </>
   );
 }
 
-export function PileKey() {
+export function PileKey({ title = 'Forecast by' }: { title?: string }) {
   return (
     <p className="pile-key">
-      <span>Forecast by</span>
+      <span>{title}</span>
       <span>
         <i className="key-all" /> all
       </span>
@@ -79,11 +77,11 @@ export function PileKey() {
   );
 }
 
-/** An offline copy's "next 24 hours" started when it was saved, so its age changes what the amounts mean. */
+/** An offline copy's "today" started counting when it was saved, so its age changes what the amounts mean. */
 export function SavedNotice({ savedAt }: { savedAt: string }) {
   return (
     <Notice tone="warning">
-      The latest forecast didn't load. This one was saved {age(savedAt)}, and its hours count from then.
+      The latest forecast didn't load. This one was saved {age(savedAt)}, and its first day counts from then.
     </Notice>
   );
 }

@@ -1,15 +1,21 @@
-import { type MountainSummary, type WindowHours, WINDOWS } from '../../shared/types.ts';
+import type { MountainSummary } from '../../shared/types.ts';
 import { inches, isStale } from './format.ts';
+import { type Span, SPAN_GROUPS } from './outlook.ts';
 
-/** Under an inch counts as nothing, so a trace now doesn't outrank a foot tomorrow. No data sorts last. */
-function snowKey(s: MountainSummary, hours: WindowHours): number {
-  const agreed = s.next?.[hours].agreed ?? null;
-  if (agreed === null) return -1;
-  return agreed < 1 ? 0 : agreed;
+function spanTotal(s: MountainSummary, span: Span): number | null {
+  const agreed = SPAN_GROUPS[span].map((group) => s.outlook?.totals[group].agreed ?? null).filter((v) => v !== null);
+  return agreed.length === 0 ? null : agreed.reduce((sum, v) => sum + v, 0);
 }
 
-export function sortBySnow(list: MountainSummary[], hours: WindowHours): MountainSummary[] {
-  const keys = [hours, ...WINDOWS.filter((w) => w !== hours)];
+/** Under an inch counts as nothing, so a trace now doesn't outrank a foot later. No data sorts last. */
+function snowKey(s: MountainSummary, span: Span): number {
+  const total = spanTotal(s, span);
+  if (total === null) return -1;
+  return total < 1 ? 0 : total;
+}
+
+export function sortBySnow(list: MountainSummary[], span: Span): MountainSummary[] {
+  const keys: Span[] = [span, 5, 10];
   return [...list].sort((a, b) => {
     for (const key of keys) {
       const diff = snowKey(b, key) - snowKey(a, key);
@@ -20,21 +26,33 @@ export function sortBySnow(list: MountainSummary[], hours: WindowHours): Mountai
 }
 
 /** Names the snowiest mountain. Old forecasts are left out. */
-export function headline(list: MountainSummary[], hours: WindowHours, now = Date.now()) {
-  const current = list.filter((s) => !isStale(s, now) && s.next?.[hours].agreed != null);
+export function headline(list: MountainSummary[], span: Span, now = Date.now()) {
+  const current = list.filter((s) => !isStale(s, now) && spanTotal(s, span) !== null);
   if (current.length === 0) {
     return { title: 'No current forecasts', detail: 'Amounts below are old or missing.' };
   }
-  const top = sortBySnow(current, hours)[0]!;
-  const amount = top.next![hours].agreed!;
-  if (amount >= 1) {
-    return { title: `${inches(amount)} at ${top.mountain.name} in the next ${hours} hours`, detail: null };
+  const top = sortBySnow(current, span)[0]!;
+  const total = spanTotal(top, span)!;
+  if (total < 1) {
+    return {
+      title: `No mountain on this list shows an inch in the next ${span} days`,
+      detail: span === 10 ? null : laterSnow(current, span),
+    };
   }
-  const later = sortBySnow(current, 72)[0]!;
-  const laterAmount = later.next![72].agreed ?? 0;
-  return {
-    title: `No mountain on this list shows an inch in the next ${hours} hours`,
-    detail:
-      hours !== 72 && laterAmount >= 1 ? `${later.mountain.name} shows ${inches(laterAmount)} within 72 hours.` : null,
-  };
+  if (span !== 10) return { title: `${inches(total)} at ${top.mountain.name} in the next ${span} days`, detail: null };
+
+  const { days1to5, days6to10 } = top.outlook!.totals;
+  const near = days1to5.agreed === null ? 'No agreed amount' : inches(days1to5.agreed);
+  const far =
+    days6to10.agreed === null ? 'with too little data after that' : `then ${inches(days6to10.agreed)} in days 6 to 10, which is less certain`;
+  return { title: `Most snow in 10 days: ${top.mountain.name}`, detail: `${near} in the next 5 days, ${far}.` };
+}
+
+function laterSnow(list: MountainSummary[], span: 3 | 5): string | null {
+  const within5 = sortBySnow(list, 5)[0]!;
+  const total = spanTotal(within5, 5) ?? 0;
+  if (span === 3 && total >= 1) return `${within5.mountain.name} shows ${inches(total)} within 5 days.`;
+  const later = sortBySnow(list, 10)[0]!;
+  const far = later.outlook!.totals.days6to10.agreed ?? 0;
+  return far >= 1 ? `${later.mountain.name} shows ${inches(far)} in days 6 to 10, but that is less certain.` : null;
 }

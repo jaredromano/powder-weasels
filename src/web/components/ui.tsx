@@ -94,7 +94,7 @@ export function Segmented<T extends string | number>({
   onChange,
 }: {
   legend: string;
-  options: { value: T; label: string }[];
+  options: { value: T; label: ReactNode }[];
   value: T;
   onChange: (value: T) => void;
 }) {

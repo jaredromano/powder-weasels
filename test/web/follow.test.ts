@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { alertOutlook, parseThreshold } from '../../src/web/lib/follow.ts';
+import { alertOutlook, parseThreshold, stepThreshold } from '../../src/web/lib/follow.ts';
 import { range } from './fixtures.ts';
 
 it.each([
@@ -12,6 +12,16 @@ it.each([
   ['', null],
   ['six', null],
 ])('reads a threshold of "%s" as %s', (text, expected) => expect(parseThreshold(text)).toBe(expected));
+
+it.each([
+  ['12', -1, 11],
+  ['48', 1, 48],
+  ['60', -1, 48],
+  ['60', 1, 48],
+  ['0', 1, 1],
+  ['', 1, 7],
+  ['six', -1, 5],
+])('steps "%s" by %s to %s', (text, by, expected) => expect(stepThreshold(text, by, 6)).toBe(expected));
 
 it('compares the amount two models reach, not the highest', () => {
   expect(alertOutlook(range(12, 8, 5), 8)).toContain('8″, enough');

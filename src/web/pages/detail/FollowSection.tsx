@@ -11,7 +11,7 @@ import {
 } from '../../../shared/types.ts';
 import { ActionError, Button, buttonClass, Field, Notice, Segmented, Sheet } from '../../components/ui.tsx';
 import { request } from '../../lib/api.ts';
-import { alertOutlook, followText, parseThreshold } from '../../lib/follow.ts';
+import { alertOutlook, followText, parseThreshold, stepThreshold } from '../../lib/follow.ts';
 import { useMe } from '../../lib/me.tsx';
 import { useNotifications } from '../../lib/notifications.tsx';
 import { useAction } from '../../lib/use-action.ts';
@@ -20,10 +20,12 @@ type NextByBand = MountainDetail['nextByBand'];
 
 export function FollowSection({ mountain, nextByBand }: { mountain: Mountain; nextByBand: NextByBand }) {
   const { me, status } = useMe();
+  const { cantReach } = useNotifications();
   const [editing, setEditing] = useState(false);
 
   if (!me) {
-    if (status !== 'ready') return null;
+    if (status === 'loading') return <div className="follow follow-loading" />;
+    if (status === 'error') return null;
     return (
       <div className="follow">
         <Link to="/settings" className={buttonClass()}>
@@ -40,7 +42,7 @@ export function FollowSection({ mountain, nextByBand }: { mountain: Mountain; ne
       <Button look={follow ? 'quiet' : 'primary'} onClick={() => setEditing(true)}>
         {follow ? 'Change alert' : 'Follow'}
       </Button>
-      {follow && me.pushDevices === 0 && <NoDeviceNotice />}
+      {follow && cantReach && <NoDeviceNotice />}
       {editing && (
         <AlertEditor mountain={mountain} follow={follow} nextByBand={nextByBand} onClose={() => setEditing(false)} />
       )}
@@ -50,8 +52,8 @@ export function FollowSection({ mountain, nextByBand }: { mountain: Mountain; ne
 
 function NoDeviceNotice() {
   const { status, busy, error, turnOn } = useNotifications();
-  if (status === 'loading') return null;
-  const canTurnOn = status === 'off' || status === 'failed';
+  // Shown while still checking too, so it doesn't push the page down a moment later.
+  const canTurnOn = status === 'loading' || status === 'off' || status === 'failed';
   return (
     <Notice tone="warning">
       <p>Notifications are off, so this alert can't reach you.</p>
@@ -97,7 +99,7 @@ function AlertEditor({
   const stop = async () => {
     if (await run(async () => setMe(await request<Me>('DELETE', path)))) onClose();
   };
-  const step = (by: number) => setAmount(String(Math.min(48, Math.max(1, (thresholdIn ?? start.thresholdIn) + by))));
+  const step = (by: number) => setAmount(String(stepThreshold(amount, by, start.thresholdIn)));
 
   return (
     <Sheet title={`Storm alert for ${mountain.name}`} onClose={onClose}>

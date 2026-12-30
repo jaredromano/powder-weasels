@@ -7,7 +7,7 @@ const cache = new Map<string, Loaded<unknown>>();
 export const forget = (path: string) => void cache.delete(path);
 
 /**
- * Loads a GET path and reloads it when the app comes back to the foreground.
+ * Loads a GET path and reloads it when the app comes back to the foreground or the connection returns.
  * After a failed reload both `data` and `error` are set. Give the component a `key` if `path` can change.
  */
 export function useApi<T>(path: string) {
@@ -52,8 +52,12 @@ export function useApi<T>(path: string) {
     const onVisible = () => {
       if (document.visibilityState === 'visible') void reload();
     };
+    window.addEventListener('online', reload);
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('online', reload);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [reload]);
 
   return { data: loaded?.data, savedAt: loaded?.savedAt ?? null, error, reload, update };

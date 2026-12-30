@@ -195,7 +195,7 @@ it('loads the new build after a deploy and drops the old files', async () => {
   await dispatch('install');
   deploy('two');
   expect(await (await open('/'))!.text()).toContain('/assets/two.js');
-  expect(stores.get('shell-v2')!.paths()).toEqual(['/', '/assets/two.css', '/assets/two.js']);
+  expect(stores.get('shell-v3')!.paths()).toEqual(['/', '/assets/two.css', '/assets/two.js']);
 });
 
 it('keeps the old offline copy when a new file is missing', async () => {

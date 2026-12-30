@@ -27,6 +27,19 @@ describe('rangeText', () => {
     expect(rangeText(range(0, 0, 0))).toMatchObject({ amount: '0″', spread: 'All agree' });
   });
 
+  it('says when only two models are left', () => {
+    expect(rangeText(range(61, 29, null))).toEqual({
+      amount: '29″',
+      spread: '2 models: 29–61″',
+      spoken: '29″, two models range from 29″ to 61″',
+    });
+    expect(rangeText(range(8, 8.2, null))).toEqual({
+      amount: '8″',
+      spread: '2 models agree',
+      spoken: '8″, both available models agree',
+    });
+  });
+
   it('never shows missing data as zero', () => {
     expect(rangeText(null)).toMatchObject({ amount: '–', spread: 'No data' });
     expect(rangeText(range(null, null, null))).toMatchObject({ amount: '–', spread: 'No data' });
@@ -72,6 +85,8 @@ describe('dates', () => {
   it('names days without shifting them', () => {
     expect(dayName('2026-12-29', '2026-12-29')).toBe('Today');
     expect(dayName('2026-12-30', '2026-12-29')).toBe('Wed');
+    expect(dayName('2026-12-29', '2026-12-29', 'dated')).toBe('Today');
+    expect(dayName('2027-01-05', '2026-12-29', 'dated')).toBe('Tue 5');
     expect(dayName('2026-12-30', '2026-12-29', 'long')).toBe('Wednesday, Dec 30');
   });
 });

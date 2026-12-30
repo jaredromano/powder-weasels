@@ -11,6 +11,12 @@ export function parseThreshold(text: string): number | null {
   return value >= 1 && value <= 48 ? value : null;
 }
 
+export function stepThreshold(text: string, by: number, fallback: number): number {
+  const typed = Number.parseFloat(text);
+  const next = Math.round((Number.isNaN(typed) ? fallback : typed) + by);
+  return Math.min(48, Math.max(1, next));
+}
+
 /** What the current forecast means for an alert at this amount. Empty without a usable forecast. */
 export function alertOutlook(range: SnowRange | undefined, thresholdIn: number): string {
   if (range?.agreed == null) return '';

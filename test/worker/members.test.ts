@@ -89,6 +89,23 @@ describe('join', () => {
   });
 });
 
+describe('joining again on the same device', () => {
+  it('returns the member who is already in', async () => {
+    const { me, cookie } = await join('Ana');
+    const res = await call('POST', '/join', { body: { ...joinBody, displayName: 'Ana again' }, cookie });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(await res.json()).toEqual(me);
+    expect(await count('members')).toBe(1);
+  });
+
+  it('works once the old member is gone', async () => {
+    const { cookie } = await join('Ana');
+    await call('DELETE', '/me', { cookie });
+    expect((await call('POST', '/join', { body: joinBody, cookie })).status).toBe(201);
+  });
+});
+
 describe('join rate limit', () => {
   const guess = (options = {}) => call('POST', '/join', { body: { ...joinBody, inviteCode: 'wrong' }, ...options });
 

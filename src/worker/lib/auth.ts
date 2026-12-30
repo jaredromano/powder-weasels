@@ -48,12 +48,16 @@ export function unauthenticated(c: Context) {
   return fail(c, 401, 'unauthenticated', 'Join with the invite code first.');
 }
 
-export const requireMember: MiddlewareHandler<MemberEnv> = async (c, next) => {
+export async function sessionMember(c: Context<MemberEnv>): Promise<SessionMember | null> {
   const token = getCookie(c, COOKIE);
-  if (!token) return unauthenticated(c);
-  const member = await c.env.DB.prepare('SELECT id, timezone FROM members WHERE token_hash = ?')
+  if (!token) return null;
+  return c.env.DB.prepare('SELECT id, timezone FROM members WHERE token_hash = ?')
     .bind(toHex(await sha256(token)))
     .first<SessionMember>();
+}
+
+export const requireMember: MiddlewareHandler<MemberEnv> = async (c, next) => {
+  const member = await sessionMember(c);
   if (!member) return unauthenticated(c);
   c.set('member', member);
   await next();

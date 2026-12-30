@@ -10,30 +10,23 @@ export interface StoredForecast {
   freezingLevelFt: (number | null)[]; // GFS
 }
 
-export interface LoadedForecast {
+export type SnowForecast = Pick<StoredForecast, 'startHour' | 'snowIn'>;
+
+export interface Loaded<T> {
   mountainId: string;
   fetchedAt: number;
-  data: StoredForecast;
+  data: T;
 }
 
-/** Mountains without a stored forecast are left out. */
-export async function loadForecasts(env: Env, mountainIds: string[]): Promise<LoadedForecast[]> {
-  if (mountainIds.length === 0) return [];
-  const { results } = await env.DB.prepare(
-    `SELECT mountain_id, fetched_at, data_json FROM forecasts
-     WHERE data_json IS NOT NULL AND fetched_at IS NOT NULL
-       AND mountain_id IN (SELECT value FROM json_each(?))`,
+export async function loadForecast(env: Env, mountainId: string): Promise<Loaded<StoredForecast> | null> {
+  const row = await env.DB.prepare(
+    'SELECT fetched_at, data_json FROM forecasts WHERE mountain_id = ? AND data_json IS NOT NULL AND fetched_at IS NOT NULL',
   )
-    .bind(JSON.stringify(mountainIds))
-    .all<{ mountain_id: string; fetched_at: number; data_json: string }>();
-  return results.map((row) => ({
-    mountainId: row.mountain_id,
-    fetchedAt: row.fetched_at,
-    data: JSON.parse(row.data_json) as StoredForecast,
-  }));
+    .bind(mountainId)
+    .first<{ fetched_at: number; data_json: string }>();
+  return row && { mountainId, fetchedAt: row.fetched_at, data: JSON.parse(row.data_json) as StoredForecast };
 }
 
-/** The part of a forecast the digest needs. */
 export interface SummitForecast {
   startHour: number;
   snowIn: HourlyByModel;
@@ -41,24 +34,40 @@ export interface SummitForecast {
   windMph: HourlyByModel;
 }
 
-/** Like loadForecasts, but SQLite pulls out the summit, so a run doesn't spend its CPU limit parsing full forecasts. */
-export async function loadSummitForecasts(
-  env: Env,
-  mountainIds: string[],
-): Promise<{ mountainId: string; fetchedAt: number; data: SummitForecast }[]> {
+export async function loadSnowForecasts(env: Env, mountainIds: string[]): Promise<Loaded<SnowForecast>[]> {
+  return loadParts(env, mountainIds, "json_object('startHour', data_json -> '$.startHour', 'snowIn', data_json -> '$.snowIn')");
+}
+
+/** What the digest covers: 72 hours of snow, which can touch 73, and 24 hours of weather. */
+export async function loadSummitForecasts(env: Env, mountainIds: string[], now: number): Promise<Loaded<SummitForecast>[]> {
+  const skipped = `max(0, (${now} - (data_json ->> '$.startHour')) / 3600)`;
+  const next = (hours: number, path: string) => {
+    const byModel = MODELS.map(
+      (m) => `'${m}', json((SELECT json_group_array(value) FROM json_each(data_json, '${path}.${m}')
+        WHERE key >= ${skipped} AND key < ${skipped} + ${hours}))`,
+    );
+    return `json_object(${byModel.join()})`;
+  };
+  return loadParts(
+    env,
+    mountainIds,
+    `json_object('startHour', (data_json ->> '$.startHour') + ${skipped} * 3600,
+       'snowIn', ${next(73, '$.snowIn.summit')}, 'tempF', ${next(24, '$.summitTempF')}, 'windMph', ${next(24, '$.summitWindMph')})`,
+  );
+}
+
+/** SQLite pulls out the parts, so a run doesn't spend its CPU limit parsing full forecasts. */
+async function loadParts<T>(env: Env, mountainIds: string[], partsSql: string): Promise<Loaded<T>[]> {
+  if (mountainIds.length === 0) return [];
   const { results } = await env.DB.prepare(
-    `SELECT mountain_id, fetched_at,
-       json_extract(data_json, '$.startHour', '$.snowIn.summit', '$.summitTempF', '$.summitWindMph') AS summit
+    `SELECT mountain_id, fetched_at, ${partsSql} AS parts
      FROM forecasts
      WHERE data_json IS NOT NULL AND fetched_at IS NOT NULL
        AND mountain_id IN (SELECT value FROM json_each(?))`,
   )
     .bind(JSON.stringify(mountainIds))
-    .all<{ mountain_id: string; fetched_at: number; summit: string }>();
-  return results.map((row) => {
-    const [startHour, snowIn, tempF, windMph] = JSON.parse(row.summit) as [number, HourlyByModel, HourlyByModel, HourlyByModel];
-    return { mountainId: row.mountain_id, fetchedAt: row.fetched_at, data: { startHour, snowIn, tempF, windMph } };
-  });
+    .all<{ mountain_id: string; fetched_at: number; parts: string }>();
+  return results.map((row) => ({ mountainId: row.mountain_id, fetchedAt: row.fetched_at, data: JSON.parse(row.parts) as T }));
 }
 
 export type HourlyByModel = Record<ModelId, (number | null)[]>;
@@ -72,9 +81,10 @@ function total(values: (number | null)[], startHour: number, from: number, to: n
   for (let i = first; i < last; i++) {
     const value = values[i];
     if (value == null) return null;
-    const hour = startHour + i * 3600;
-    sum += (value * (Math.min(to, hour + 3600) - Math.max(from, hour))) / 3600;
+    sum += value;
   }
+  sum -= (values[first]! * (from - startHour - first * 3600)) / 3600;
+  sum -= (values[last - 1]! * (startHour + last * 3600 - to)) / 3600;
   // Drops float noise, so ten hours of 0.1 reach a threshold of 1.
   return Math.round(sum * 1000) / 1000;
 }
@@ -90,10 +100,10 @@ export function rangeFrom(byModel: SnowRange['byModel']): SnowRange {
   return { byModel, low: totals.at(-1) ?? null, high: totals[0] ?? null, agreed: totals[1] ?? null };
 }
 
-export function snowRange(data: StoredForecast, band: Band, from: number, to: number): SnowRange {
+export function snowRange(data: SnowForecast, band: Band, from: number, to: number): SnowRange {
   return rangeOf(data.snowIn[band], data.startHour, from, to);
 }
 
-export function nextWindow(data: StoredForecast, band: Band, now: number, hours: WindowHours): SnowRange {
+export function nextWindow(data: SnowForecast, band: Band, now: number, hours: WindowHours): SnowRange {
   return snowRange(data, band, now, now + hours * 3600);
 }

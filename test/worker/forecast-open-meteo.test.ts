@@ -29,7 +29,7 @@ it('asks for every band at its own elevation in metres, for hours covering every
   expect(params.get('latitude')).toBe('40.5,40.5,40.5,39,39,39');
   expect(params.get('elevation')).toBe('2438,2896,3353,305,610,914');
   expect(params.get('start_hour')).toBe('2026-12-29T05:00');
-  expect(params.get('end_hour')).toBe('2027-01-05T07:00');
+  expect(params.get('end_hour')).toBe('2027-01-08T07:00');
   expect(upstream).toHaveBeenCalledTimes(1);
 });
 
@@ -53,11 +53,11 @@ it('moves snowfall to the hour it fell in and leaves instant readings on their s
 });
 
 it.each([
-  ['winter', '2026-12-29T18:20:00Z', 168],
-  ['late evening, when UTC is a day ahead', '2026-12-30T06:59:00Z', 168],
-  ['spring DST', '2027-03-12T18:00:00Z', 167],
-  ['autumn DST', '2027-11-05T18:00:00Z', 169],
-])('stores seven whole local days: %s', async (_, iso, hours) => {
+  ['winter', '2026-12-29T18:20:00Z', 240],
+  ['late evening, when UTC is a day ahead', '2026-12-30T06:59:00Z', 240],
+  ['spring DST', '2027-03-12T18:00:00Z', 239],
+  ['autumn DST', '2027-11-05T18:00:00Z', 241],
+])('stores ten whole local days: %s', async (_, iso, hours) => {
   respond(threeBands(openMeteoLocation(utc(iso), { snowCm: () => 2.54 })));
   const data = (await fetchForecasts([mountain('a')], utc(iso))).get('a')!;
   expect(data.snowIn.summit.gfs).toHaveLength(hours);

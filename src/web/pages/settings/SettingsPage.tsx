@@ -6,6 +6,7 @@ import { ActionError, Button, Card, Loading, Sheet, Switch } from '../../compone
 import { request } from '../../lib/api.ts';
 import { useInstallPrompt } from '../../lib/install-prompt.ts';
 import { useMe } from '../../lib/me.tsx';
+import { useNotifications } from '../../lib/notifications.tsx';
 import { currentPlatform, mustInstallFirst } from '../../lib/platform.ts';
 import { dropSubscription } from '../../lib/push.ts';
 import { useAction } from '../../lib/use-action.ts';
@@ -76,6 +77,7 @@ function MemberSettings({ me }: { me: Me }) {
 
 function DigestCard({ me }: { me: Me }) {
   const { setMe } = useMe();
+  const { cantReach } = useNotifications();
   const { busy, error, run } = useAction();
   const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const save = (changes: Partial<Pick<Me, 'digestEnabled' | 'timezone'>>) =>
@@ -83,7 +85,7 @@ function DigestCard({ me }: { me: Me }) {
 
   let missing = null;
   if (me.follows.length === 0) missing = <Link to="/">Pick a mountain to follow</Link>;
-  else if (me.pushDevices === 0) missing = 'Turn on notifications above';
+  else if (cantReach) missing = 'Turn on notifications above';
 
   return (
     <Card title="Morning digest">
