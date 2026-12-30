@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "powder-pals",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "powder-pals",
+      // Replace after `npx wrangler d1 create powder-pals` (docs/DEPLOY.md)
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    // Kept as separate invocations so each gets its own free-plan CPU and subrequest budget.
+    // refresh every 10 min; alerts every 10 min from :05; digest at :15/:45
+    "crons": ["*/10 * * * *", "5,15,25,35,45,55 * * * *", "15,45 * * * *"]
+  },
+  "vars": {
+    "GEMINI_MODEL": "gemini-flash-latest"
+  },
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,9 @@
+# Copy to .dev.vars for local development. In production use `npx wrangler secret put NAME`.
+INVITE_CODE=
+# Generate the pair with `node scripts/generate-vapid.mjs`
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+# mailto: or https: contact that push services can use
+VAPID_SUBJECT=
+# Optional. Without it the digest uses a plain template.
+GEMINI_API_KEY=

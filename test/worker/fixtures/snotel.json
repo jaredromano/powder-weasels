@@ -1,0 +1,88 @@
+[
+ {
+  "stationTriplet": "766:UT:SNTL",
+  "data": [
+   {
+    "stationElement": {
+     "elementCode": "SNWD",
+     "ordinal": 1,
+     "durationName": "HOURLY",
+     "dataPrecision": 0,
+     "storedUnitCode": "in",
+     "originalUnitCode": "in",
+     "beginDate": "2002-07-31 06:00",
+     "endDate": "2100-01-01 00:00",
+     "derivedData": false
+    },
+    "values": [
+     {
+      "date": "2026-12-29 12:00",
+      "value": 30
+     },
+     {
+      "date": "2026-12-29 13:00",
+      "value": 30
+     },
+     {
+      "date": "2026-12-29 14:00",
+      "value": 30
+     }
+    ]
+   },
+   {
+    "stationElement": {
+     "elementCode": "TOBS",
+     "ordinal": 1,
+     "durationName": "HOURLY",
+     "dataPrecision": 1,
+     "storedUnitCode": "degF",
+     "originalUnitCode": "degF",
+     "beginDate": "2001-12-19 13:00",
+     "endDate": "2100-01-01 00:00",
+     "derivedData": false
+    },
+    "values": [
+     {
+      "date": "2026-12-29 12:00",
+      "value": 31.5
+     },
+     {
+      "date": "2026-12-29 13:00",
+      "value": 33.3
+     },
+     {
+      "date": "2026-12-29 14:00",
+      "value": 30.9
+     }
+    ]
+   },
+   {
+    "stationElement": {
+     "elementCode": "WTEQ",
+     "ordinal": 1,
+     "durationName": "HOURLY",
+     "dataPrecision": 1,
+     "storedUnitCode": "in",
+     "originalUnitCode": "in",
+     "beginDate": "1988-10-01 00:00",
+     "endDate": "2100-01-01 00:00",
+     "derivedData": false
+    },
+    "values": [
+     {
+      "date": "2026-12-29 12:00",
+      "value": 10.3
+     },
+     {
+      "date": "2026-12-29 13:00",
+      "value": 10.3
+     },
+     {
+      "date": "2026-12-29 14:00",
+      "value": 10.3
+     }
+    ]
+   }
+  ]
+ }
+]

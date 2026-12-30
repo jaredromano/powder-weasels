@@ -1,0 +1,178 @@
+# Put Powder Pals online
+
+Allow about 30 minutes the first time. Everything here fits Cloudflare's free plan.
+
+Type the commands in PowerShell, in this project's folder. If PowerShell says that running scripts is disabled, type `npx.cmd` instead of `npx` and `npm.cmd` instead of `npm`. You can ignore Wrangler's suggestion to switch to `cf`; this guide uses Wrangler, which is already part of the project.
+
+## First time
+
+### 1. Get ready
+
+Create a free account at https://dash.cloudflare.com/sign-up and confirm your email address. Install Node.js 22.19 or later from https://nodejs.org. Then, in the project folder:
+
+```powershell
+npm install
+npx wrangler login
+npx wrangler whoami
+```
+
+`login` opens your browser to approve access. `whoami` should then show your account.
+
+### 2. Create the database
+
+```powershell
+npx wrangler d1 create powder-pals
+```
+
+If it offers to update the configuration file, say no. Copy the `database_id` it prints, then open the file:
+
+```powershell
+notepad wrangler.jsonc
+```
+
+Replace `00000000-0000-0000-0000-000000000000` with your id, keep the quotation marks, and save. Then create the tables, answering yes when asked:
+
+```powershell
+npm run db:migrate:remote
+```
+
+If you also run the app on your computer, run `npm run db:migrate:local` again after changing the id. Local data starts empty.
+
+### 3. Deploy
+
+```powershell
+npm run deploy
+```
+
+The first time, Cloudflare may ask you to choose a `workers.dev` name. It becomes part of the address your friends see. At the end you get that address, such as `https://powder-pals.YOUR-NAME.workers.dev`. Settle on it now, because changing it later means everyone has to install and join again.
+
+Nobody can join until the next step is done.
+
+### 4. Add the secrets
+
+Make a pair of notification keys:
+
+```powershell
+node scripts/generate-vapid.mjs --print
+```
+
+Run each command below and paste or type the value when it asks. The value stays hidden as you paste it. Don't include the `NAME=` part.
+
+| Command | Value |
+|---|---|
+| `npx wrangler secret put VAPID_PUBLIC_KEY` | The public key you just printed |
+| `npx wrangler secret put VAPID_PRIVATE_KEY` | The private key you just printed |
+| `npx wrangler secret put VAPID_SUBJECT` | Your app's full address, starting with `https://`. Push services see it as the contact |
+| `npx wrangler secret put INVITE_CODE` | A code that is easy to type on a phone but hard to guess, such as three unrelated words with dashes. Capitals count |
+| `npx wrangler secret put GEMINI_API_KEY` | Optional: a key from https://aistudio.google.com/apikey. Without it the digest uses a plain sentence |
+
+`VAPID_SUBJECT` must start with `https://` or `mailto:` and have no spaces or angle brackets. Otherwise every notification fails.
+
+The public and private key belong together, so always replace both at once. After a change, each phone reconnects the next time its owner opens the app.
+
+Check that the names are there. The values are never shown:
+
+```powershell
+npx wrangler secret list
+```
+
+Secrets take effect right away. You don't need to deploy again.
+
+### 5. Check it
+
+Timed jobs can take up to 15 minutes to start after the first deploy. Then three mountains load every 10 minutes, so the full list takes about two hours. To count the loaded ones:
+
+```powershell
+npx wrangler d1 execute DB --remote --command "SELECT COUNT(*) AS loaded FROM forecasts WHERE data_json IS NOT NULL"
+```
+
+To see each run, open the [Cloudflare dashboard](https://dash.cloudflare.com), go to **Workers & Pages**, pick **powder-pals**, then **Settings**. Under **Trigger Events**, choose **View events**. Errors the app handles, such as a failed forecast request, don't show there as failed runs. Find those under **Observability**. To watch live instead, run this and press Ctrl+C to stop:
+
+```powershell
+npx wrangler tail powder-pals
+```
+
+Before inviting anyone, join on your own phone, turn on notifications and tap **Send a test**.
+
+## Invite friends
+
+Replace the address and code, then send the version that fits their phone.
+
+**Android**
+
+> Snow forecasts and who's skiing when: https://YOUR-ADDRESS
+> 1. Open the link in Chrome.
+> 2. Tap Settings, enter the code YOUR-CODE and your name, and tap Join.
+> 3. Tap Install Powder Pals, or use Chrome's menu and Add to Home screen.
+> 4. Turn on notifications in Settings, then open a mountain and tap Follow.
+
+**iPhone** (iOS 16.4 or later)
+
+> Snow forecasts and who's skiing when: https://YOUR-ADDRESS
+> 1. Open the link in Safari, tap Share, then Add to Home Screen.
+> 2. Open Powder Pals from your home screen, not from Safari.
+> 3. Tap Settings, enter the code YOUR-CODE and your name, and tap Join.
+> 4. Turn on notifications there, then open a mountain and tap Follow.
+
+On an iPhone, the order matters. The home screen app doesn't share a sign-in with Safari, and only the app gets notifications.
+
+## Look after it
+
+### Change the invite code
+
+```powershell
+npx wrangler secret put INVITE_CODE
+```
+
+People who already joined stay in.
+
+### Remove someone
+
+Find their id, then delete them. This also deletes their alerts, devices and ski days, and can't be undone.
+
+```powershell
+npx wrangler d1 execute DB --remote --command "SELECT id, display_name FROM members"
+npx wrangler d1 execute DB --remote --command "DELETE FROM members WHERE id = 'PASTE-ID-HERE'"
+```
+
+Change the invite code too, or they can join again.
+
+### Update the app
+
+After the code changes:
+
+```powershell
+npm test
+npm run db:migrate:remote
+npm run deploy
+```
+
+The middle command does nothing when there are no new database changes. To go back to the previous version, run `npx wrangler rollback`. It doesn't undo database changes.
+
+### Watch the free limits
+
+Look in the dashboard a day after the first deploy and again when a storm sets off many alerts.
+
+| Limit on the free plan | Where to look |
+|---|---|
+| 10 ms of processor time per run | **powder-pals**, **Metrics**, CPU time |
+| 100,000 requests a day | **powder-pals**, **Metrics**, requests |
+| 5 million database rows read and 100,000 written a day | The **powder-pals** D1 database, **Metrics**, Row Metrics |
+| 5 timed jobs per account (this app uses 3) | **powder-pals**, **Settings**, Trigger Events |
+
+Processor time is the one most likely to matter. If runs fail with "exceeded CPU":
+
+- For the alert or digest job, lower `MAX_SENDS_PER_RUN` in `src/worker/lib/push.ts` from 8, but not below 5, or members with 5 devices get nothing. This helps the digest less, because part of its time goes to preparing the texts.
+- For the refresh job, lower `BATCH` in `src/worker/jobs/refresh.ts` from 3 to 2. With 38 mountains, each then updates about every 3 hours 10 minutes.
+
+Then deploy again. Cloudflare's paid Workers plan also raises the limit.
+
+### If something is wrong
+
+| What you see | Try |
+|---|---|
+| "Joining is closed right now" | `INVITE_CODE` isn't set. See step 4 |
+| "Notifications aren't set up on the Powder Pals server yet" | `VAPID_PUBLIC_KEY` isn't set |
+| "The test notification couldn't be sent" | Check `VAPID_SUBJECT` and that both keys come from the same pair, then watch `npx wrangler tail powder-pals` while you try again. Look for "push rejected" or "push failed" |
+| "Too many tries" when joining | Ten wrong codes in an hour from one network. Wait an hour |
+| "Old forecast" on every mountain | In the dashboard, open **powder-pals**, then **Observability**, and look for "refresh forecasts failed". The run itself still shows as successful. A 429 means Open-Meteo is limiting requests and usually clears by itself. If nothing is there, look under Trigger Events for "exceeded CPU" |
