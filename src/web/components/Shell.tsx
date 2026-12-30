@@ -15,7 +15,7 @@ export function Shell() {
       <header className="top">
         <NavLink to="/" className="brand">
           <span className="brand-pole" aria-hidden="true" />
-          Powder Pals
+          Powder Weasels
         </NavLink>
         <nav aria-label="Main">
           {TABS.map((tab) => (

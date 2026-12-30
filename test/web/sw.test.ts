@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const ORIGIN = 'https://pals.test';
+const ORIGIN = 'https://weasels.test';
 const source = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8');
 
 type Handler = (event: object) => void;
@@ -95,7 +95,7 @@ const open = (path: string) => get(path, { mode: 'navigate' });
 const push = (data: unknown) => dispatch('push', { data });
 const click = (url: unknown) => dispatch('notificationclick', { notification: { close: vi.fn(), data: { url } } });
 
-const GENERIC = ['Powder Pals', expect.objectContaining({ body: expect.any(String), tag: 'general', data: { url: '/' } })];
+const GENERIC = ['Powder Weasels', expect.objectContaining({ body: expect.any(String), tag: 'general', data: { url: '/' } })];
 
 it('shows what the push says', async () => {
   const payload = { title: 'Storm at Alta', body: '10″ coming', url: '/m/alta', tag: 'storm-alta' };

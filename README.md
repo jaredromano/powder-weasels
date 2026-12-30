@@ -1,4 +1,4 @@
-# Powder Pals
+# Powder Weasels
 
 A private snow app for a group of friends. It installs from a link on Android and iPhone, with no app store.
 

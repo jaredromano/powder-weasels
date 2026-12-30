@@ -42,7 +42,7 @@ async function send<T>(method: Method, path: string, body?: unknown): Promise<Lo
       }),
     });
   } catch {
-    throw new ApiFailure(0, 'network', 'No connection to Powder Pals. Check your signal and try again.');
+    throw new ApiFailure(0, 'network', 'No connection to Powder Weasels. Check your signal and try again.');
   }
 
   if (res.status === 204) return { data: undefined as T, savedAt: null };
@@ -51,14 +51,14 @@ async function send<T>(method: Method, path: string, body?: unknown): Promise<Lo
   try {
     json = await res.json();
   } catch {
-    throw new ApiFailure(res.status, 'bad_response', 'Powder Pals sent an unreadable answer. Try again in a minute.');
+    throw new ApiFailure(res.status, 'bad_response', 'Powder Weasels sent an unreadable answer. Try again in a minute.');
   }
   if (!res.ok) {
     const error = (json as Partial<ApiError> | null)?.error;
     throw new ApiFailure(
       res.status,
       error?.code ?? 'unknown',
-      error?.message ?? 'Powder Pals had a problem. Try again in a minute.',
+      error?.message ?? 'Powder Weasels had a problem. Try again in a minute.',
     );
   }
   return { data: json as T, savedAt: res.headers.get('x-saved-at') };

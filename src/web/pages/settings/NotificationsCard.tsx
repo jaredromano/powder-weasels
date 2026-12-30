@@ -33,15 +33,15 @@ function NotificationsControl() {
         </p>
       );
     case 'unsupported':
-      return <p>This browser can't show notifications. On Android, open Powder Pals in Chrome.</p>;
+      return <p>This browser can't show notifications. On Android, open Powder Weasels in Chrome.</p>;
     case 'not-configured':
-      return <p>Notifications aren't set up on the Powder Pals server yet.</p>;
+      return <p>Notifications aren't set up on the Powder Weasels server yet.</p>;
     case 'denied':
       return (
         <Notice tone="warning">
           Notifications are blocked.{' '}
           {currentPlatform().installed
-            ? "Allow them for Powder Pals in your phone's notification settings, then come back."
+            ? "Allow them for Powder Weasels in your phone's notification settings, then come back."
             : "Allow them in your browser's settings for this site, then come back."}
         </Notice>
       );

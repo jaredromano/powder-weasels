@@ -469,9 +469,9 @@ test('leaving deletes the member and their ski days', async ({ page, browser, ba
   await friendPage.goto('/m/telluride');
   await expect(friendPage.getByText('Leaving', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Leave Powder Pals' }).click();
+  await page.getByRole('button', { name: 'Leave Powder Weasels' }).click();
   await page.getByRole('button', { name: 'Leave and delete my data' }).click();
-  await expect(page.getByRole('heading', { name: 'Join Powder Pals' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Join Powder Weasels' })).toBeVisible();
   expect(await page.evaluate(() => fetch('/api/me').then((res) => res.status))).toBe(401);
   await friendPage.reload();
   await expect(friendPage.getByText('Nobody has added a day here yet.')).toBeVisible();
@@ -483,7 +483,7 @@ test('an iPhone browser tab shows install steps, and the installed app asks for 
   const safari = await browser.newContext(iphone);
   const tab = await safari.newPage();
   await tab.goto('/settings');
-  await expect(tab.getByRole('heading', { name: 'Add Powder Pals to your home screen' })).toBeVisible();
+  await expect(tab.getByRole('heading', { name: 'Add Powder Weasels to your home screen' })).toBeVisible();
   await expect(tab.getByText('Add to Home Screen', { exact: true })).toBeVisible();
   await expect(tab.getByLabel('Invite code')).toHaveCount(0);
   await safari.close();

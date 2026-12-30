@@ -24,7 +24,7 @@ export function WhosInPage() {
     <EmptyState title="See who's skiing, and when">
       <p>Join with your invite code to see your friends' ski days and add your own.</p>
       <Link to="/settings" className={buttonClass()}>
-        Join Powder Pals
+        Join Powder Weasels
       </Link>
     </EmptyState>
   );

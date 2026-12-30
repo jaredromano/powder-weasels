@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "powder-pals",
+  "name": "powder-weasels",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": {
@@ -11,8 +11,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "powder-pals",
-      // Replace after `npx wrangler d1 create powder-pals` (docs/DEPLOY.md)
+      "database_name": "powder-weasels",
+      // Replace after `npx wrangler d1 create powder-weasels` (docs/DEPLOY.md)
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }

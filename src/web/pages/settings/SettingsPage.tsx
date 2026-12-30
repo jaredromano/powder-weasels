@@ -36,7 +36,7 @@ function Join() {
   return (
     <div className="settings">
       <header>
-        <h1 className="lead">{installFirst ? 'Add Powder Pals to your home screen' : 'Join Powder Pals'}</h1>
+        <h1 className="lead">{installFirst ? 'Add Powder Weasels to your home screen' : 'Join Powder Weasels'}</h1>
         <p className="lead-detail">
           {installFirst
             ? 'On an iPhone or iPad, storm alerts only work in the home screen app, so join from there.'
@@ -45,7 +45,7 @@ function Join() {
       </header>
       {installFirst ? (
         <>
-          <IphoneInstallSteps last="Open Powder Pals from your home screen and enter your invite code there." />
+          <IphoneInstallSteps last="Open Powder Weasels from your home screen and enter your invite code there." />
           <p className="hint">
             Just looking? <Link to="/">The forecasts</Link> work here without joining.
           </p>
@@ -125,7 +125,7 @@ function InstallCard() {
       <p>Opens from your home screen like any other app, and keeps your sign-in.</p>
       {install ? (
         <Button look="quiet" onClick={install}>
-          Install Powder Pals
+          Install Powder Weasels
         </Button>
       ) : (
         <p>
@@ -152,10 +152,10 @@ function LeaveSection() {
   return (
     <section>
       <Button look="danger" onClick={() => setConfirming(true)}>
-        Leave Powder Pals
+        Leave Powder Weasels
       </Button>
       {confirming && (
-        <Sheet title="Leave Powder Pals?" onClose={() => setConfirming(false)}>
+        <Sheet title="Leave Powder Weasels?" onClose={() => setConfirming(false)}>
           <p>
             This deletes your name, alerts and ski days, and turns off notifications. It can't be undone. You can join
             again with the invite code.

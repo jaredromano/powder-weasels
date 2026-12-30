@@ -1,4 +1,4 @@
-# Put Powder Pals online
+# Put Powder Weasels online
 
 Allow about 30 minutes the first time. Everything here fits Cloudflare's free plan.
 
@@ -21,7 +21,7 @@ npx wrangler whoami
 ### 2. Create the database
 
 ```powershell
-npx wrangler d1 create powder-pals
+npx wrangler d1 create powder-weasels
 ```
 
 If it offers to update the configuration file, say no. Copy the `database_id` it prints, then open the file:
@@ -44,7 +44,7 @@ If you also run the app on your computer, run `npm run db:migrate:local` again a
 npm run deploy
 ```
 
-The first time, Cloudflare may ask you to choose a `workers.dev` name. It becomes part of the address your friends see. At the end you get that address, such as `https://powder-pals.YOUR-NAME.workers.dev`. Settle on it now, because changing it later means everyone has to install and join again.
+The first time, Cloudflare may ask you to choose a `workers.dev` name. It becomes part of the address your friends see. At the end you get that address, such as `https://powder-weasels.YOUR-NAME.workers.dev`. Settle on it now, because changing it later means everyone has to install and join again.
 
 Nobody can join until the next step is done.
 
@@ -86,7 +86,7 @@ Timed jobs can take up to 15 minutes to start after the first deploy. Then three
 npx wrangler d1 execute DB --remote --command "SELECT COUNT(*) AS loaded FROM forecasts WHERE data_json IS NOT NULL"
 ```
 
-To see each run, open the [Cloudflare dashboard](https://dash.cloudflare.com), go to **Workers & Pages**, pick **powder-pals**, then **Settings**. Under **Trigger Events**, choose **View events**. The four jobs are:
+To see each run, open the [Cloudflare dashboard](https://dash.cloudflare.com), go to **Workers & Pages**, pick **powder-weasels**, then **Settings**. Under **Trigger Events**, choose **View events**. The four jobs are:
 
 | Schedule | Job |
 |---|---|
@@ -98,7 +98,7 @@ To see each run, open the [Cloudflare dashboard](https://dash.cloudflare.com), g
 Errors the app handles, such as a failed forecast request, don't show there as failed runs. Find those under **Observability**. To watch live instead, run this and press Ctrl+C to stop:
 
 ```powershell
-npx wrangler tail powder-pals
+npx wrangler tail powder-weasels
 ```
 
 Before inviting anyone, join on your own phone, turn on notifications and tap **Send a test**.
@@ -112,14 +112,14 @@ Replace the address and code, then send the version that fits their phone.
 > Snow forecasts and who's skiing when: https://YOUR-ADDRESS
 > 1. Open the link in Chrome.
 > 2. Tap Settings, enter the code YOUR-CODE and your name, and tap Join.
-> 3. Tap Install Powder Pals, or use Chrome's menu and Add to Home screen.
+> 3. Tap Install Powder Weasels, or use Chrome's menu and Add to Home screen.
 > 4. Turn on notifications in Settings, then open a mountain and tap Follow.
 
 **iPhone** (iOS 16.4 or later)
 
 > Snow forecasts and who's skiing when: https://YOUR-ADDRESS
 > 1. Open the link in Safari, tap Share, then Add to Home Screen.
-> 2. Open Powder Pals from your home screen, not from Safari.
+> 2. Open Powder Weasels from your home screen, not from Safari.
 > 3. Tap Settings, enter the code YOUR-CODE and your name, and tap Join.
 > 4. Turn on notifications there, then open a mountain and tap Follow.
 
@@ -164,10 +164,10 @@ Look in the dashboard a day after the first deploy and again when a storm sets o
 
 | Limit on the free plan | Where to look |
 |---|---|
-| 10 ms of processor time per run | **powder-pals**, **Metrics**, CPU time |
-| 100,000 requests a day | **powder-pals**, **Metrics**, requests |
-| 5 million database rows read and 100,000 written a day | The **powder-pals** D1 database, **Metrics**, Row Metrics |
-| 5 timed jobs per account (this app uses 4) | **powder-pals**, **Settings**, Trigger Events |
+| 10 ms of processor time per run | **powder-weasels**, **Metrics**, CPU time |
+| 100,000 requests a day | **powder-weasels**, **Metrics**, requests |
+| 5 million database rows read and 100,000 written a day | The **powder-weasels** D1 database, **Metrics**, Row Metrics |
+| 5 timed jobs per account (this app uses 4) | **powder-weasels**, **Settings**, Trigger Events |
 
 Processor time is the one most likely to matter. If runs fail with "exceeded CPU":
 
@@ -181,7 +181,7 @@ Then deploy again. Cloudflare's paid Workers plan also raises the limit.
 | What you see | Try |
 |---|---|
 | "Joining is closed right now" | `INVITE_CODE` isn't set. See step 4 |
-| "Notifications aren't set up on the Powder Pals server yet" | `VAPID_PUBLIC_KEY` isn't set |
-| "The test notification couldn't be sent" | Check `VAPID_SUBJECT` and that both keys come from the same pair, then watch `npx wrangler tail powder-pals` while you try again. Look for "push rejected" or "push failed" |
+| "Notifications aren't set up on the Powder Weasels server yet" | `VAPID_PUBLIC_KEY` isn't set |
+| "The test notification couldn't be sent" | Check `VAPID_SUBJECT` and that both keys come from the same pair, then watch `npx wrangler tail powder-weasels` while you try again. Look for "push rejected" or "push failed" |
 | "Too many tries" when joining | Ten wrong codes in an hour from one network. Wait an hour |
-| "Old forecast" on every mountain | In the dashboard, open **powder-pals**, then **Observability**, and look for "refresh forecasts failed". The run itself still shows as successful. A 429 means Open-Meteo is limiting requests and usually clears by itself. If nothing is there, look under Trigger Events for "exceeded CPU" |
+| "Old forecast" on every mountain | In the dashboard, open **powder-weasels**, then **Observability**, and look for "refresh forecasts failed". The run itself still shows as successful. A 429 means Open-Meteo is limiting requests and usually clears by itself. If nothing is there, look under Trigger Events for "exceeded CPU" |

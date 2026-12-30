@@ -126,7 +126,7 @@ function readPush(data) {
   const title = text(payload?.title);
   const body = text(payload?.body);
   if (!title || !body) {
-    return { title: 'Powder Pals', body: 'Open the app for the latest forecast.', tag: 'general', url: '/' };
+    return { title: 'Powder Weasels', body: 'Open the app for the latest forecast.', tag: 'general', url: '/' };
   }
   return { title, body, tag: text(payload.tag) ?? 'general', url: text(payload.url) ?? '/' };
 }

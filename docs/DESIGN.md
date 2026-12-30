@@ -1,4 +1,4 @@
-# Powder Pals design
+# Powder Weasels design
 
 An installable web app (PWA) for a small group of friends: snowfall forecasts by elevation, measured snowpack, storm alerts, a daily digest and a "who's in" list. Android and iPhone, no app store.
 

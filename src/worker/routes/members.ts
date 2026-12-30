@@ -215,7 +215,7 @@ memberRoutes.post('/me/push/test', async (c) => {
   const target = claimed?.results[0];
   if (!target) return fail(c, 429, 'too_many_attempts', `Wait ${TEST_INTERVAL_SECONDS} seconds between tests.`);
 
-  const payload = { title: 'Powder Pals', body: 'Notifications are working.', url: '/settings', tag: 'test' };
+  const payload = { title: 'Powder Weasels', body: 'Notifications are working.', url: '/settings', tag: 'test' };
   const result = await sendPush(c.env, target, payload, 60);
   if (result !== 'sent') return fail(c, 502, 'push_failed', "The test notification couldn't be sent.");
   return c.body(null, 204);
