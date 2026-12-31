@@ -1,4 +1,5 @@
 import { NavLink, Outlet, ScrollRestoration } from 'react-router-dom';
+import icon from '../icon.svg';
 
 const TABS = [
   { to: '/', label: 'Snow', icon: 'M8 1v14M2 4.5l12 7M14 4.5l-12 7' },
@@ -14,7 +15,7 @@ export function Shell() {
       </a>
       <header className="top">
         <NavLink to="/" className="brand">
-          <span className="brand-pole" aria-hidden="true" />
+          <img src={icon} alt="" width="44" height="44" />
           Powder Weasels
         </NavLink>
         <nav aria-label="Main">

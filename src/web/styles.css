@@ -190,12 +190,11 @@ main,
   text-decoration: none;
 }
 
-.brand-pole {
+.brand img {
   flex: none;
-  width: 0.625rem;
-  height: 2rem;
-  border-radius: 2px 2px 0 0;
-  background: repeating-linear-gradient(to top, var(--pole) 0 6px, var(--pole-ink) 6px 8px);
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 23%;
 }
 
 .top nav {

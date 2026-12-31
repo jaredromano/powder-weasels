@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#1b4a78"/>
+  <g id="weasel" transform="translate(-38 1) scale(1.15)">
+    <path fill="#e3eef6" d="M176 290h160c4 80 14 150 30 222H146c16-72 26-142 30-222z"/>
+    <g fill="#fff"><circle cx="124" cy="212" r="40"/><circle cx="388" cy="212" r="40"/></g>
+    <g fill="#e9a7a0"><circle cx="124" cy="216" r="21"/><circle cx="388" cy="216" r="21"/></g>
+    <path fill="#fff" d="M256 130c84 0 134 34 136 92 2 52-58 104-104 146-18 16-46 16-64 0-46-42-106-94-104-146 2-58 52-92 136-92z"/>
+    <circle cx="256" cy="66" r="32" fill="#eff7ff"/>
+    <path fill="#ffc62f" d="M142 192c4-74 50-112 114-112s110 38 114 112z"/>
+    <rect x="122" y="172" width="268" height="44" rx="18" fill="#6fd0d6"/>
+    <path fill="#0b1b2c" d="M122 234c10-4 20-6 30-6h208c10 0 20 2 30 6-2 14-6 26-12 38H134c-6-12-10-24-12-38z"/>
+    <g transform="translate(256 258)">
+      <path fill="#ffc62f" d="M-86-50H86c30 0 48 20 48 48 0 32-20 52-50 52H40C24 50 16 36 0 36S-24 50-40 50h-44c-30 0-50-20-50-52 0-28 18-48 48-48z"/>
+      <path fill="#0f2740" d="M-82-36H82c22 0 36 14 36 34 0 24-14 38-36 38H46C30 36 20 22 0 22S-30 36-46 36h-36c-22 0-36-14-36-38 0-20 14-34 36-34z"/>
+      <path fill="#6fd0d6" d="M-108 18l38-40 24 24 16-16 26 32-6 6c-18 2-24 12-36 12h-36c-12 0-21-7-26-18z"/>
+      <path fill="#eff7ff" d="M-70-22l15 15-9 8-7-6-11 9-3-11z"/>
+      <path stroke="#eff7ff" stroke-width="9" stroke-linecap="round" d="M62-18h24M78-1h12"/>
+    </g>
+    <path fill="#0f2740" d="M240 338h32c7 0 10 7 5 12l-14 14c-4 4-10 4-14 0l-14-14c-5-5-2-12 5-12z"/>
+    <g stroke="#a9c3d6" stroke-width="6" stroke-linecap="round"><path d="M216 334l-62-10M216 348l-58 12M296 334l62-10M296 348l58 12"/></g>
+  </g>
+</svg>
