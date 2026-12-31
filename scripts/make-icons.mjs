@@ -27,12 +27,13 @@ const badge = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
   </g>
 </svg>`;
 
+// Chrome can ignore a new picture at an old address, so rename the weasel files, here, in the manifest and in sw.js, when the design changes.
 const files = [
-  { name: 'icon-192.png', size: 192, svg: icon, radius: '18%' },
-  { name: 'icon-512.png', size: 512, svg: icon, radius: '18%' },
+  { name: 'weasel-192.png', size: 192, svg: icon, radius: '18%' },
+  { name: 'weasel-512.png', size: 512, svg: icon, radius: '18%' },
   // The phone cuts these to its own shape, so they fill the whole square.
-  { name: 'icon-maskable-192.png', size: 192, svg: maskable },
-  { name: 'icon-maskable-512.png', size: 512, svg: maskable },
+  { name: 'weasel-maskable-192.png', size: 192, svg: maskable },
+  { name: 'weasel-maskable-512.png', size: 512, svg: maskable },
   { name: 'apple-touch-icon.png', size: 180, svg: icon },
   { name: 'badge-96.png', size: 96, svg: badge },
 ];

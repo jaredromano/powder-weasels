@@ -108,7 +108,7 @@ self.addEventListener('push', (event) => {
       body,
       tag,
       renotify: true,
-      icon: '/icon-192.png',
+      icon: '/weasel-192.png',
       badge: '/badge-96.png',
       data: { url },
     }),
