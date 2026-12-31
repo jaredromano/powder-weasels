@@ -7,7 +7,7 @@ import { Button, buttonClass, EmptyState, ErrorState, Loading, Notice, Segmented
 import { useFavorites } from '../lib/favorites.ts';
 import { ALL_REGIONS, matches, type PassFilter, regionOptions } from '../lib/filters.ts';
 import { useMe } from '../lib/me.tsx';
-import { headline, sortBySnow } from '../lib/ranking.ts';
+import { sortBySnow } from '../lib/ranking.ts';
 import { timelineScale } from '../lib/scale.ts';
 import { useApi } from '../lib/use-api.ts';
 import { useTitle } from '../lib/use-title.ts';
@@ -56,7 +56,6 @@ export function ListPage() {
   const shown = data.filter(({ mountain }) =>
     onlyFavorites ? kept.includes(mountain.id) || favorites.includes(mountain.id) : matches(mountain, pass, region),
   );
-  const { title, detail } = headline(shown);
   const followedIds = new Set(me?.follows.map((f) => f.mountainId));
   const sorted = sortBySnow(shown);
   const followed = onlyFavorites ? [] : sorted.filter((s) => followedIds.has(s.mountain.id));
@@ -78,8 +77,7 @@ export function ListPage() {
 
   return (
     <div className="list-page">
-      <h1 className="lead">{shown.length > 0 ? title : onlyFavorites ? 'No favorites yet' : 'No mountains match'}</h1>
-      {shown.length > 0 && detail && <p className="lead-detail">{detail}</p>}
+      <h1 className="visually-hidden">Snow</h1>
       {status === 'ready' && !me && (
         <section className="join-prompt" aria-label="Join">
           <p>Have an invite code? Get storm alerts and see who's in.</p>

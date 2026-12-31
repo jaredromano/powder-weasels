@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { headline, sortBySnow } from '../../src/web/lib/ranking.ts';
+import { sortBySnow } from '../../src/web/lib/ranking.ts';
 import { scaleMax, stakeTicks, timelineScale } from '../../src/web/lib/scale.ts';
-import { mountain, mountainList, outlook, range, recent, summary } from './fixtures.ts';
+import { mountain, outlook, range, recent, summary } from './fixtures.ts';
 
 const now = Date.parse('2026-12-30T05:30:00Z');
 const at = (name: string, inches: number[], overrides = {}) =>
@@ -31,26 +31,6 @@ describe('sortBySnow', () => {
   it('puts later snow above a trace now, and no data last', () => {
     const missing = at('Missing', [], { outlook: null });
     expect(names(sortBySnow([missing, at('Trace', [0.8]), at('Dry', []), nextWeek]))).toEqual(['Next week', 'Dry', 'Trace', 'Missing']);
-  });
-});
-
-describe('headline', () => {
-  it('names the snowiest mountain of the next five days', () => {
-    expect(headline(mountainList(now), now)).toEqual({ title: '22″ at Alta in the next 5 days', detail: null });
-  });
-
-  it('ignores an old forecast, even the biggest', () => {
-    const old = at('Old', [30], { stale: true });
-    expect(headline([old, soon], now).title).toBe('6″ at Soon in the next 5 days');
-    expect(headline([old], now).title).toBe('No current forecasts');
-  });
-
-  it('points to later snow when the next five days are dry', () => {
-    expect(headline([at('Dry', []), nextWeek], now)).toEqual({
-      title: 'No mountain on this list shows an inch in the next 5 days',
-      detail: 'Next week shows 20″ in days 6 to 10, but that is less certain.',
-    });
-    expect(headline([at('Dry', [])], now).detail).toBeNull();
   });
 });
 

@@ -42,7 +42,7 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 - Group totals (days 1-5, 6-10) are per-model totals ranked like any other period, not sums of the daily `agreed` amounts: models often agree on a storm but not its day. The daily amounts may therefore not add up to the total, and "About these numbers" says so.
 - There is no single 10-day total. Whenever GEM ends early, it would drop GEM for all ten days and could come out below the 5-day total.
 - The list is one timeline per mountain: previous 6-10 days, previous 5 days, last 24 h, next 5 days, days 6-10. On phones the last 24 h sits in the center with five days on either side; the rest is a pan away. All rows are in one sideways scroller, so they stay lined up, and each row names its columns. The app remembers how far you panned until it is closed. From 40rem wide everything fits without panning.
-- Rows sort by the next 5 days' `agreed` total, then days 6-10, then the name. Totals under 1" count as 0 when sorting, and no data sorts last. The headline names the first one with a current forecast.
+- Rows sort by the next 5 days' `agreed` total, then days 6-10, then the name. Totals under 1" count as 0 when sorting, and no data sorts last.
 - Past and future bars of every row share one scale. It is a square-root scale, so one big storm doesn't flatten everyone else's bars; amounts are printed below. The mountain page has a stake with numbers, so its scale is linear.
 - The mountain page always shows ten days, for one elevation at a time. Each elevation's 5-day total is on its button.
 - Alerts keep their 24/48/72-hour windows.
@@ -165,3 +165,4 @@ The mountain page's route sends `Cache-Control: public, max-age=300`. The list s
 | 2026-12-30 | Favorites are saved on the device, apart from follows | They need no invite code. A follow means "alert me"; a favorite means "show me". In Favorites the pass and region filters don't apply, and an unstarred mountain stays until the view changes, so a wrong tap is easy to undo |
 | 2026-12-30 | Past days show base, mid and summit instead of a range | A range on snow that already fell confused people. The station's reading stays, because the list uses it |
 | 2026-12-30 | The list is worked out by a job, not on request | On the live site it took 12 ms of CPU, up to 22. Joining saved text takes a fraction |
+| 2026-12-31 | No headline above the list | It named only the top mountain, which the list already shows first |

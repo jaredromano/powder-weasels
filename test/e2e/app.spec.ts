@@ -19,7 +19,7 @@ test('anyone can browse forecasts without joining', async ({ page }) => {
   page.on('pageerror', (error) => errors.push(error));
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('12″ at Snowbird in the next 5 days');
+  await expect(page.locator('.row-link').first()).toHaveText('Snowbird');
   await expect(row(page, 'Snowbird')).toContainText('Next 5 days: 12″, models range from 6″ to 24″.');
   await expect(row(page, 'Snowbird')).toContainText('64″ base depth');
   await expect(row(page, 'Snowbird')).toContainText('Previous 5 days: 9″ measured.');
@@ -137,9 +137,14 @@ test('tapping the days opens the mountain', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Later' }).click();
   await expect(page.getByRole('button', { name: 'Later' })).toHaveAttribute('aria-disabled', 'true');
-  const box = (await row(page, 'Snowbird').locator('.period').last().boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page.getByRole('heading', { level: 1, name: 'Snowbird' })).toBeVisible();
+  const nextDays = row(page, 'Snowbird').locator('.period').nth(3);
+  for (const target of [nextDays.locator('.pile').first(), nextDays.locator('.day-amount').first(), nextDays.locator('p').last()]) {
+    const box = (await target.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height - 3);
+    await expect(page.getByRole('heading', { level: 1, name: 'Snowbird' })).toBeVisible();
+    await page.goBack();
+    await expect(nextDays).toBeVisible();
+  }
 });
 
 test('how far the models agree is said about the next 5 days', async ({ page }) => {
@@ -570,7 +575,7 @@ test('the last forecast opens without a connection', async ({ page, baseURL }) =
   server.closeAllConnections();
   await new Promise((done) => server.close(done));
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('12″ at Snowbird in the next 5 days');
+  await expect(page.locator('.row-link').first()).toHaveText('Snowbird');
   await expect(page.getByText("The latest forecast didn't load. This one was saved")).toBeVisible();
 });
 
@@ -607,7 +612,7 @@ test('favorites are picked with a star, shown alone and remembered', async ({ pa
   const show = (name: string) => page.getByText(name, { exact: true }).click();
   const names = page.locator('.row-link');
   await show('Favorites');
-  await expect(page.getByRole('heading', { level: 1, name: 'No favorites yet' })).toBeVisible();
+  await expect(page.getByText('Tap the star next to a mountain and it shows up here.')).toBeVisible();
   await page.getByRole('button', { name: 'Pick from all mountains' }).click();
 
   const star = (name: string) => page.getByRole('button', { name: `Favorite ${name}`, exact: true });

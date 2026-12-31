@@ -182,17 +182,18 @@ main,
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.625rem;
   min-height: 2.75rem;
   color: var(--ink);
-  font: 600 1.125rem/1 var(--signage);
+  font: 700 1.75rem/1 var(--signage);
   font-stretch: condensed;
   text-decoration: none;
 }
 
 .brand-pole {
-  width: 0.5rem;
-  height: 1.5rem;
+  flex: none;
+  width: 0.625rem;
+  height: 2rem;
   border-radius: 2px 2px 0 0;
   background: repeating-linear-gradient(to top, var(--pole) 0 6px, var(--pole-ink) 6px 8px);
 }
@@ -791,13 +792,12 @@ main {
   width: calc(var(--col) * 5);
 }
 
-/* Slides along inside a period that is partly off screen. Clicks go to the row's link. */
+/* Slides along inside a period that is partly off screen. */
 .period > p {
   position: sticky;
   left: 0;
   width: fit-content;
   max-width: 100%;
-  pointer-events: none;
 }
 
 .period-name {
@@ -892,8 +892,10 @@ main {
   padding-right: 2.75rem;
 }
 
+/* Clicks go to the row's link, which lies under the bars. */
 .snow-row > .strip {
   grid-area: 2 / 1;
+  pointer-events: none;
 }
 
 .row-label p {
