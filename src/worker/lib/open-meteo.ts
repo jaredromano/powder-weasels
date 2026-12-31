@@ -72,14 +72,14 @@ function toStored(snowByBand: Record<Band, Hourly | undefined>, weather: Hourly 
   const snow = (band: Band) => {
     // Snowfall is stamped at the end of the hour it fell in. The other values are readings at the stamp.
     const read = reader(snowByBand[band], startHour + 3600, hours);
-    return perModel((m) => read(`snowfall_${m}`, (cm) => round(cm / 2.54, 3)));
+    return perModel((m) => read(`snowfall_${m}`, (cm) => round(cm / 2.54, 1000)));
   };
   const read = reader(weather, startHour, hours);
   const stored: StoredForecast = {
     startHour,
     snowIn: { base: snow('base'), mid: snow('mid'), summit: snow('summit') },
-    summitTempF: perModel((m) => read(`temperature_2m_${m}`, (c) => round(c * 1.8 + 32, 1))),
-    summitWindMph: perModel((m) => read(`wind_speed_10m_${m}`, (kmh) => round(kmh / 1.609344, 1))),
+    summitTempF: perModel((m) => read(`temperature_2m_${m}`, (c) => round(c * 1.8 + 32, 10))),
+    summitWindMph: perModel((m) => read(`wind_speed_10m_${m}`, (kmh) => round(kmh / 1.609344, 10))),
     freezingLevelFt: read(`freezing_level_height_${MODEL_NAMES.gfs}`, (m) => Math.round(m * FT_PER_M)),
   };
   for (const band of BANDS) {
@@ -111,7 +111,7 @@ function isoHour(ts: number): string {
   return new Date(ts * 1000).toISOString().slice(0, 16);
 }
 
-function round(value: number, decimals: number): number {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
+/** `steps` is 10 for one decimal and 1000 for three. */
+function round(value: number, steps: number): number {
+  return Math.round(value * steps) / steps;
 }

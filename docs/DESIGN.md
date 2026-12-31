@@ -4,14 +4,14 @@ An installable web app (PWA) for a small group of friends: snowfall forecasts by
 
 ## Architecture
 
-One Cloudflare Worker serves the React app (static assets), the `/api` routes and four cron jobs. Data lives in D1. It must fit the Workers **free plan**: per invocation about 10 ms CPU, 50 external subrequests and 50 D1 queries. Use `DB.batch` and joins, never a query per row.
+One Cloudflare Worker serves the React app (static assets), the `/api` routes and five cron jobs. Data lives in D1. It must fit the Workers **free plan**: per invocation about 10 ms CPU, 50 external subrequests and 50 D1 queries. Use `DB.batch` and joins, never a query per row.
 
 | Path | Holds |
 |---|---|
 | `src/shared/types.ts` | API contract. Both sides import it |
 | `src/shared/mountains.ts` | Mountain catalog (static data, not in D1) |
 | `src/worker/routes/` | HTTP routes, thin |
-| `src/worker/jobs/` | Cron jobs: `refresh`, `alerts`, `digest` |
+| `src/worker/jobs/` | Cron jobs: `refresh`, `list`, `alerts`, `digest` |
 | `src/worker/lib/` | Upstream clients, stores, push, auth |
 | `src/web/` | React app |
 | `public/` | `sw.js`, `manifest.webmanifest`, icons |
@@ -50,24 +50,30 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 
 ## Past snowfall
 
-- The detail page lists the last ten whole local days with two separate numbers, because neither is enough alone. Stations measure depth, which also settles. Models never measured anything and miss snow that mountains wring out.
+- The detail page lists the last ten whole local days with the models' `agreed` at base, mid and summit, plus the station's gain, because neither source is enough alone. Totals add up each model first, as in the list. Stations measure depth, which also settles. Models never measured anything and miss snow that mountains wring out.
 - Station gain: depth at the day's end minus its start (local midnight, nearest reading within ±3 h), never below 0. Null if either end is missing. Computed when SNOTEL is fetched and stored with the conditions. Today's gain is stored apart with its date (`gainToday`), and the API drops it once that date is over or when the latest depth reading is over 6 h old (a 3 h refresh interval plus a reading up to 3 h old), because it would miss most of the day. Yesterday's gain is therefore missing from midnight until the next SNOTEL refresh, and the list uses the models for the previous 5 days.
 - Model estimate: Open-Meteo `daily=snowfall_sum`, `past_days=10`, each mountain's own timezone, per band and model. Its days start an hour early, since hourly snowfall is stamped at the hour's end. That doesn't matter for an estimate.
 - The list needs one number per period (`recent`), and the API picks its source. Previous 5 and 6-10 days: the station's gains if it is within 10 miles and has all five days, else the models' `agreed` at the summit. Last 24 h: the station's 24 h depth change, never below 0, if its reading is under 6 h old, else the models' last 24 hours from the stored forecast. The page says "measured" or "estimated".
-- A station that shows under 1" while every available model shows at least 4" doesn't count for that day or for the last 24 h. On 2026-12-30 Palisades' station lost 10" during a storm that left 13-21" at its neighbors, probably from wind or a sensor fault.
+- A station that shows under 1" while every available model shows at least 4" doesn't count for that day or for the last 24 h, and the mountain page gives no measured total for those five days. On 2026-12-30 Palisades' station lost 10" during a storm that left 13-21" at its neighbors, probably from wind or a sensor fault.
 - The previous 5 days are whole days, so yesterday overlaps the last 24 h.
-- `GET /v2/mountains` works out past dates once per timezone. Doing it per mountain used most of the CPU limit.
+- The list works out past dates once per timezone. Doing it per mountain used most of the CPU limit.
 
-## Refresh jobs (every 10 min each)
+## Refresh jobs (every 3 min each)
 
-- `runForecastRefresh` (`*/10 * * * *`) loads forecasts. `runSnowRefresh` (`3-59/10 * * * *`) loads station conditions and past snowfall. They are separate cron triggers so each gets its own 10 ms of CPU. The app uses 4 of the free plan's 5 triggers.
+- `runForecastRefresh` (`*/3 * * * *`) loads forecasts. `runSnowRefresh` (`1-59/3 * * * *`) loads station conditions and past snowfall. They are separate cron triggers so each gets its own 10 ms of CPU. The app uses all 5 of the free plan's triggers.
 - Forecasts, conditions and past snowfall are separate queues, each with its own table, so one failure doesn't hold up the others.
-- Each queue takes the 3 mountains with the oldest `last_attempt_at` whose data is over 3 h old. A forecast run makes two Open-Meteo requests; a snow run makes one, plus two to SNOTEL. That keeps up with 54 mountains.
+- Each queue takes the mountain with the oldest `last_attempt_at` whose data is over 3 h old. Three per run went over the CPU limit. A forecast run makes two Open-Meteo requests; a snow run makes one, plus two to SNOTEL. That keeps up with 60 mountains.
 - Set `last_attempt_at` before fetching, so a bad mountain or a killed run can't block the queue. A failed fetch keeps the previous data. Retry a failed mountain no sooner than 30 min.
 - A station with no reading in 24 h has its conditions cleared. The API hides conditions older than 48 h.
 - Workers share outbound IPs, so Open-Meteo may answer 429 because of other tenants. Treat it as a normal failure and log it.
 - SNOTEL: `https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data`, `duration=HOURLY`: `SNWD` for 12 days, `WTEQ,TOBS` for 2. Dates are in the station's fixed offset, no DST: UTC-9 in Alaska, UTC-8 everywhere else. The data endpoint doesn't return it. Values can be missing or null; use the latest non-null within 24 h. 24 h/7 d changes compare to the reading nearest that time within ±3 h, else null.
 - Depth sensors sometimes report several feet too much for an hour. A depth more than 10" from the median of the five readings before it counts as missing. A real jump that big shows after three readings.
+
+## List job (every minute)
+
+- `runList` works out a quarter of the mountain list each minute and saves each mountain's finished JSON in `list_rows`. `GET /v2/mountains` only joins those texts, because working out the whole list on request went over the CPU limit.
+- A row expires at the mountain's next midnight, or after 10 min if the job stops. The route works out missing rows itself with the same code, so the list is right on the first visit after a deploy and just after midnight.
+- Rows carry `LIST_VERSION`. Raise it when the list's shape changes, so rows from the previous release aren't served.
 
 ## Alerts job (every 10 min from :05)
 
@@ -119,12 +125,12 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 
 Validation failures are 400 `invalid`. A mutating request from another origin is 403 `bad_origin`. Writes to `/ski-days` accept UTC today -1 to +15, to allow for timezones.
 
-The two mountain routes send `Cache-Control: public, max-age=300`. An answer from the service worker's offline copy carries `x-saved-at`, because its first day counts from then.
+The mountain page's route sends `Cache-Control: public, max-age=300`. The list sends `max-age=60`, since its rows can already be 4 minutes old. An answer from the service worker's offline copy carries `x-saved-at`, because its first day counts from then.
 
 ## Web app
 
-- Routes: `/` (mountains, followed first, then snowiest), `/m/:id` (detail, follow/alert settings, who's in), `/whos-in`, `/settings` (join, install help, notifications, digest, leave).
-- Every number shows its uncertainty: headline is `agreed`, with the low-high range beside it. Detail shows each model.
+- Routes: `/` (favorites or all mountains, snowiest first; in All, followed ones lead), `/m/:id` (detail, follow/alert settings, who's in), `/whos-in`, `/settings` (join, install help, notifications, digest, leave).
+- Every forecast number shows its uncertainty: headline is `agreed`, with the low-high range beside it. Detail shows each model.
 - On the mountain page, how far the models agree comes right after the 5-day headline it belongs to, before anything about days 6-10.
 - Every page checks its data and the sign-in again when the app comes back or the connection returns, so joining or leaving in another tab shows up. A failed check keeps what is on screen.
 - The forecast pages wait for the first sign-in check, for 2 seconds at most, so the join box and followed mountains don't push content down later.
@@ -156,3 +162,6 @@ The two mountain routes send `Cache-Control: public, max-age=300`. An answer fro
 | 2026-12-29 | Two cron triggers for refreshing | Ten days of forecast plus stations in one run would go over the CPU limit |
 | 2026-12-30 | One pannable timeline instead of the 3/5/10-day control | Friends want recent and coming snow side by side, as on OpenSnow |
 | 2026-12-30 | "Base depth" for the station's depth | It is the term skiers use. The mountain page names the station, since it isn't the resort's own number |
+| 2026-12-30 | Favorites are saved on the device, apart from follows | They need no invite code. A follow means "alert me"; a favorite means "show me". In Favorites the Ikon filter doesn't apply, and an unstarred mountain stays until the view changes, so a wrong tap is easy to undo |
+| 2026-12-30 | Past days show base, mid and summit instead of a range | A range on snow that already fell confused people. The station's reading stays, because the list uses it |
+| 2026-12-30 | The list is worked out by a job, not on request | On the live site it took 12 ms of CPU, up to 22. Joining saved text takes a fraction |

@@ -91,8 +91,10 @@ function seedSql(): string {
 function historySql(id: string, perDay: number): string {
   const { timezone } = MOUNTAINS.find((m) => m.id === id)!;
   const dates = localDays(timezone, now, 11, -10).map((d) => d.date);
-  const daily = (value: number) => dates.map((_, i) => (i < 10 ? value : 0));
-  const snow = { gfs: daily(perDay * 2), ecmwf: daily(perDay), gem: daily(perDay / 2) };
-  const history = { dates, snowIn: { base: snow, mid: snow, summit: snow } };
+  const snow = (perDay: number) => {
+    const daily = (value: number) => dates.map((_, i) => (i < 10 ? value : 0));
+    return { gfs: daily(perDay * 2), ecmwf: daily(perDay), gem: daily(perDay / 2) };
+  };
+  const history = { dates, snowIn: { base: snow(perDay * 3), mid: snow(perDay * 2), summit: snow(perDay) } };
   return `INSERT INTO snow_history VALUES ('${id}', ${now}, ${now}, '${JSON.stringify(history)}');`;
 }

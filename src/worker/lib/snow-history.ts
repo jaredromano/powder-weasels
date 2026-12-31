@@ -7,20 +7,13 @@ import {
   type PastDay,
   type PastPeriod,
   type RecentSnow,
-  type SnowRange,
 } from '../../shared/types.ts';
-import { rangeFrom } from './forecast-store.ts';
+import { rangeFrom, stationMissedSnow, sum } from '../../shared/snow-math.ts';
 import { getLocations, MODEL_NAMES } from './open-meteo.ts';
 
 export const PAST_DAYS = 10;
 // Farther stations often sit in another valley, so they don't speak for the mountain in the list.
 const NEAR_STATION_MI = 10;
-
-// Wind or a faulty sensor can hide a whole storm.
-const MISSED_SNOW_IN = 4;
-
-export const stationMissedSnow = (gainIn: number, models: SnowRange | null) =>
-  gainIn < 1 && models !== null && models.agreed !== null && models.low! >= MISSED_SNOW_IN;
 
 export const hasNearStation = ({ snotel }: Mountain) => snotel !== null && snotel.distanceMi <= NEAR_STATION_MI;
 
@@ -111,14 +104,4 @@ export function pastGroups(
 
 function byModel<T>(value: (model: ModelId) => T): Record<ModelId, T> {
   return Object.fromEntries(MODELS.map((m) => [m, value(m)])) as Record<ModelId, T>;
-}
-
-/** Null if any day is missing, since a partial total reads as a dry spell. */
-function sum(values: (number | null | undefined)[]): number | null {
-  let total = 0;
-  for (const value of values) {
-    if (value == null) return null;
-    total += value;
-  }
-  return Math.round(total * 100) / 100;
 }

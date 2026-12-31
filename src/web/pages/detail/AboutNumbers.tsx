@@ -27,7 +27,8 @@ export function AboutNumbers() {
       <p>
         In the list, past snow is "measured" when a station within 10 miles has every reading: it is how much deeper the
         snow got. New snow settles, so more usually fell. Otherwise it is "estimated", which is what the models say fell
-        at the summit. A station that shows nothing in a storm all the models agree on isn't used. This page shows both.
+        at the summit. A station that shows nothing in a storm all the models agree on isn't used. This page shows the station and all three
+        elevations.
       </p>
       <p>
         The last 24 hours run up to now, or to the station's latest reading. The previous 5 days are whole days, so

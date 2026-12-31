@@ -4,7 +4,7 @@ A private snow app for a group of friends. It installs from a link on Android an
 
 - Snowfall for each of the next ten days at the base, middle and summit of 38 mountains, from three weather models
 - Snowfall over the last 24 hours and the previous ten days, measured at snow stations or estimated by the models
-- A filter for Ikon Pass mountains
+- Favorites, picked with a star, and a filter for Ikon Pass mountains
 - Base depth from the nearest SNOTEL station
 - Storm alerts at the amount each person picks
 - An optional morning digest
@@ -35,11 +35,11 @@ npm run build
 npm run dev:api
 ```
 
-Open http://localhost:8787. There are no forecasts yet, because timed jobs don't run by themselves locally. Start them from a second PowerShell window. The first line loads forecasts and the second loads snow stations and past snowfall, three mountains at a time. Repeat both for more:
+Open http://localhost:8787. There are no forecasts yet, because timed jobs don't run by themselves locally. Start them from a second PowerShell window. The first line loads forecasts and the second loads snow stations and past snowfall, one mountain at a time. Repeat both for more:
 
 ```powershell
-curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/10+*+*+*+*"
-curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=3-59/10+*+*+*+*"
+curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/3+*+*+*+*"
+curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=1-59/3+*+*+*+*"
 curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=5,15,25,35,45,55+*+*+*+*"
 curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=15,45+*+*+*+*"
 ```

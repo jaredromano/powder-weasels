@@ -1,3 +1,4 @@
+import { rangeFrom } from '../../shared/snow-math.ts';
 import { MODELS, type Band, type ModelId, type SnowRange, type WindowHours } from '../../shared/types.ts';
 import type { Env } from '../env.ts';
 
@@ -93,11 +94,6 @@ export function rangeOf(snow: HourlyByModel, startHour: number, from: number, to
   const byModel = {} as SnowRange['byModel'];
   for (const model of MODELS) byModel[model] = total(snow[model], startHour, from, to);
   return rangeFrom(byModel);
-}
-
-export function rangeFrom(byModel: SnowRange['byModel']): SnowRange {
-  const totals = Object.values(byModel).filter((v) => v !== null).sort((a, b) => b - a);
-  return { byModel, low: totals.at(-1) ?? null, high: totals[0] ?? null, agreed: totals[1] ?? null };
 }
 
 export function snowRange(data: SnowForecast, band: Band, from: number, to: number): SnowRange {

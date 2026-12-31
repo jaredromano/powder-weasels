@@ -38,9 +38,11 @@ test('anyone can browse forecasts without joining', async ({ page }) => {
   await outlook.getByText('Base', { exact: true }).click();
   await expect(page.getByText('12″ at the base in the next 5 days')).toBeVisible();
   const past = page.getByRole('region', { name: 'Past 10 days' });
-  await expect(past.getByRole('row')).toHaveCount(12);
-  await expect(past.getByRole('row').nth(1)).toContainText('Today so far3″');
-  await expect(past.getByRole('row').nth(2)).toContainText('9″1″<1–2″');
+  await expect(past.getByRole('row')).toHaveCount(14);
+  await expect(past.getByRole('row').nth(1)).toHaveText(/^Today so far(<1″|0″){3}3″$/);
+  await expect(past.getByRole('row').nth(2)).toHaveText('Previous 5 days15″10″5″9″');
+  await expect(past.getByRole('row').nth(3)).toContainText('3″2″1″9″');
+  await expect(past.getByRole('row').nth(8)).toHaveText('Previous 6–10 days15″10″5″0″');
   await expect(page.getByRole('link', { name: 'Join to get storm alerts' })).toBeVisible();
   await expect(page.getByRole('heading', { name: "Who's in" })).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -559,4 +561,38 @@ test('an unreadable forecast shows a reload button instead of a blank page', asy
   await page.unroute('**/api/v2/mountains');
   await page.getByRole('button', { name: 'Reload' }).click();
   await expect(row(page, 'Vail')).toBeVisible();
+});
+
+test('favorites are picked with a star, shown alone and remembered', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto('/');
+  const show = (name: string) => page.getByText(name, { exact: true }).click();
+  const names = page.locator('.row-link');
+  await show('Favorites');
+  await expect(page.getByRole('heading', { level: 1, name: 'No favorites yet' })).toBeVisible();
+  await page.getByRole('button', { name: 'Pick from all mountains' }).click();
+
+  const star = (name: string) => page.getByRole('button', { name: `Favorite ${name}`, exact: true });
+  await star('Vail').click();
+  await expect(star('Vail')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL('/');
+  await row(page, 'Mammoth Mountain').getByRole('link').click();
+  await star('Mammoth Mountain').click();
+  await page.goBack();
+  expect(await names.count()).toBeGreaterThan(30);
+
+  await page.getByRole('switch', { name: 'Ikon Pass mountains only' }).click();
+  await show('Favorites');
+  await expect(names).toHaveCount(2);
+  await expect(page.getByRole('switch', { name: 'Ikon Pass mountains only' })).toHaveCount(0);
+  await page.reload();
+  await expect(names).toHaveCount(2);
+
+  await star('Vail').click();
+  await expect(star('Vail')).toHaveAttribute('aria-pressed', 'false');
+  await expect(names).toHaveCount(2);
+  await show('All mountains');
+  await show('Favorites');
+  await expect(names).toHaveText(['Mammoth Mountain']);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });

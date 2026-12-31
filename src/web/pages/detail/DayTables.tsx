@@ -1,16 +1,19 @@
 import type { ReactNode } from 'react';
+import { rangeFrom, stationMissedSnow, sum } from '../../../shared/snow-math.ts';
 import {
   type Band,
+  BANDS,
   type DayForecast,
   type GroupTotals,
+  type ModelId,
   MODELS,
   type Mountain,
   type PastDay,
   type SnowRange,
 } from '../../../shared/types.ts';
-import { dayName, feet, inches, localDate, rangeText } from '../../lib/format.ts';
+import { dayName, feet, inches, localDate } from '../../lib/format.ts';
 import { MODEL_NAMES } from '../../lib/models.ts';
-import { BAND_NAMES, GROUP_NAMES, HALVES } from '../../lib/outlook.ts';
+import { BAND_NAMES, GROUP_NAMES, HALVES, PAST_NAMES } from '../../lib/outlook.ts';
 
 const Missing = () => <span className="missing">No data</span>;
 
@@ -94,45 +97,49 @@ export function DailyWeather({ days, mountain }: { days: DayForecast[]; mountain
   );
 }
 
-/** What fell today and on each of the last ten whole days: measured at the station, and calculated by the models. */
-export function PastSnow({
-  todaySoFar,
-  days,
-  band,
-  mountain,
-}: {
-  todaySoFar: PastDay;
-  days: PastDay[];
-  band: Band;
-  mountain: Mountain;
-}) {
+/** What fell today and on each of the last ten whole days: calculated by the models, and measured at the station. */
+export function PastSnow({ todaySoFar, days, mountain }: { todaySoFar: PastDay; days: PastDay[]; mountain: Mountain }) {
   const { snotel } = mountain;
   if ([todaySoFar, ...days].every((d) => d.estimate === null && d.stationGainIn === null)) return null;
   const today = localDate(mountain.timezone);
-  const row = (d: PastDay, name: string): Row => {
-    const estimate = d.estimate?.[band] ?? null;
-    const text = rangeText(estimate);
-    return {
-      name,
-      cells: [
-        ...(snotel ? [d.stationGainIn === null ? null : inches(d.stationGainIn)] : []),
-        estimate?.agreed == null ? null : text.amount,
-        estimate?.high == null ? null : text.spread,
-      ],
-    };
+  const amount = (v: number | null) => (v === null ? null : inches(v));
+  const row = (d: PastDay, name: string): Row => ({
+    name,
+    cells: [
+      ...BANDS.map((band) => amount(d.estimate?.[band].agreed ?? null)),
+      ...(snotel ? [amount(d.stationGainIn)] : []),
+    ],
+  });
+  // Each model is added up first, as in the list, so the days may not add up to the total.
+  const estimated = (group: PastDay[], band: Band) => {
+    const model = (m: ModelId) => sum(group.map((d) => d.estimate?.[band].byModel[m]));
+    return rangeFrom({ gfs: model('gfs'), ecmwf: model('ecmwf'), gem: model('gem') }).agreed;
   };
+  const missed = (d: PastDay) => d.stationGainIn !== null && stationMissedSnow(d.stationGainIn, d.estimate?.summit ?? null);
+  const totals = (group: PastDay[]) =>
+    [
+      ...BANDS.map((band) => estimated(group, band)),
+      ...(snotel ? [sum(group.map((d) => (missed(d) ? null : d.stationGainIn)))] : []),
+    ].map((v) => amount(v) ?? 'No total');
   return (
     <section aria-labelledby="past-title">
       <h2 id="past-title">Past 10 days</h2>
       <DayTable
-        caption={`Snowfall, estimated at the ${BAND_NAMES[band]}`}
-        heads={[...(snotel ? ['Measured'] : []), 'Estimated', 'Range']}
-        groups={[{ rows: [row(todaySoFar, 'Today so far'), ...days.map((d) => row(d, dayName(d.date, today, 'dated')))] }]}
+        caption="Snowfall by elevation"
+        heads={['Base', 'Mid', 'Summit', ...(snotel ? ['Measured'] : [])]}
+        groups={[
+          { rows: [row(todaySoFar, 'Today so far')] },
+          ...HALVES.map(({ group, from, to }) => ({
+            title: { name: PAST_NAMES[group], cells: totals(days.slice(from, to)) },
+            rows: days.slice(from, to).map((d) => row(d, dayName(d.date, today, 'dated'))),
+          })),
+        ]}
       />
       <p className="hint">
+        Base, mid and summit are what the weather models say fell.
         {snotel &&
-          `Measured is how much deeper the snow got at the ${snotel.name} station, ${snotel.distanceMi.toFixed(1)} miles away. Snow settles, so more may have fallen. `}
-        Estimated is what the weather models say fell.
+          ` Measured is how much deeper the snow got at the ${snotel.name} station, ${snotel.distanceMi.toFixed(1)} miles away. Snow settles, so more may have fallen.`}
+        {days.some(missed) && ' It seems to have missed a storm, so those five days have no measured total.'}
       </p>
     </section>
   );

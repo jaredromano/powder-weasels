@@ -16,6 +16,8 @@ Status: `todo`, `doing`, `built` (tests pass), `reviewed` (independent review do
 | 9 | Past 7 days of snowfall, Ikon filter | `lib/snow-history`, `lib/snotel`, `ListPage`, `DayTables` | reviewed |
 | 10 | Ten-day daily outlook, 3/5/10-day control, today so far | `routes/forecast`, `jobs/refresh`, `ListPage`, `detail/` | reviewed |
 | 11 | Timeline with ten past days and the last 24 h, skier wording | `ListPage`, `components/timeline`, `lib/snow-history`, clients | reviewed |
+| 12 | Favorites; past days by elevation | `lib/favorites`, `ListPage`, `detail/DayTables` | reviewed |
+| 13 | List prepared every minute, one mountain per refresh | `jobs/list`, `jobs/refresh`, `routes/forecast`, `0003_list_rows` | reviewed |
 
 ## Needs you
 
@@ -52,7 +54,7 @@ Went through every page on phone, tablet and desktop sizes, light and dark. Fixe
 
 Not tested yet:
 
-- CPU time of the timeline version on Cloudflare. On a laptop, the smaller requests took a forecast refresh from about 5.3 to 4.6 ms, but `GET /mountains` rose from 5 to 6.5 ms. Measure both after deploying. If runs fail with "exceeded CPU", refresh 2 mountains per run.
+- CPU time on Cloudflare after the list job (task 13). Before it, the list took a median of 12 ms and up to 22, a forecast run 19 and a snow run 11; nothing failed. Expected now: list 2-5 ms, forecast 6-9, snow 5-8, list job 4-7.
 - Alert and digest runs that send to 8 devices are the likeliest to go over: 17 and 11-13 ms in the same test. Most of that is encryption, which Node may overstate. Look for "exceeded CPU" after deploying; `docs/DEPLOY.md` says what to lower.
 - iPhone install, permission and delivery need a real phone; the steps come from published descriptions.
 - Gemini text has only been tested against fake responses.

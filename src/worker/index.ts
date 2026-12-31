@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppEnv, Env } from './env.ts';
 import { runAlerts } from './jobs/alerts.ts';
 import { runDigest } from './jobs/digest.ts';
+import { runList } from './jobs/list.ts';
 import { runForecastRefresh, runSnowRefresh } from './jobs/refresh.ts';
 import { fail } from './lib/http.ts';
 import { forecastRoutes } from './routes/forecast.ts';
@@ -19,8 +20,9 @@ app.onError((err, c) => {
 });
 
 const JOBS: Record<string, (env: Env, now: number) => Promise<void>> = {
-  '*/10 * * * *': runForecastRefresh,
-  '3-59/10 * * * *': runSnowRefresh,
+  '*/3 * * * *': runForecastRefresh,
+  '1-59/3 * * * *': runSnowRefresh,
+  '* * * * *': runList,
   '5,15,25,35,45,55 * * * *': runAlerts,
   '15,45 * * * *': runDigest,
 };

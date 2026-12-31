@@ -6,6 +6,8 @@ export const GROUP_NAMES: Record<DayGroup, string> = {
   days6to10: 'Days 6–10, less certain',
 };
 
+export const PAST_NAMES: Record<DayGroup, string> = { days1to5: 'Previous 5 days', days6to10: 'Previous 6–10 days' };
+
 export const HALVES = [
   { group: 'days1to5', from: 0, to: 5 },
   { group: 'days6to10', from: 5, to: 10 },

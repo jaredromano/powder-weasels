@@ -2,12 +2,11 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { DayGroup, MountainSummary, PastPeriod, PastSource } from '../../shared/types.ts';
 import { age, dayName, inches, isStale, localDate, rangeText } from '../lib/format.ts';
-import { GROUP_NAMES, HALVES } from '../lib/outlook.ts';
+import { GROUP_NAMES, HALVES, PAST_NAMES } from '../lib/outlook.ts';
 import type { BarHeight } from '../lib/scale.ts';
 import { DayColumn, GroupTotal, PastBar } from './snow.tsx';
-import { WarningIcon } from './ui.tsx';
+import { StarButton, WarningIcon } from './ui.tsx';
 
-const PAST_NAMES: Record<DayGroup, string> = { days1to5: 'Previous 5 days', days6to10: 'Previous 6–10 days' };
 const PAST_ORDER: DayGroup[] = ['days6to10', 'days1to5'];
 const SOURCE_NAMES: Record<PastSource, string> = { station: 'measured', models: 'estimated' };
 
@@ -66,7 +65,17 @@ export function SnowTimeline({ children }: { children: ReactNode }) {
   );
 }
 
-export function SnowRow({ summary, height }: { summary: MountainSummary; height: BarHeight }) {
+export function SnowRow({
+  summary,
+  height,
+  favorite,
+  onFavorite,
+}: {
+  summary: MountainSummary;
+  height: BarHeight;
+  favorite: boolean;
+  onFavorite: () => void;
+}) {
   const { mountain, outlook, recent } = summary;
   const today = localDate(mountain.timezone);
   return (
@@ -85,6 +94,7 @@ export function SnowRow({ summary, height }: { summary: MountainSummary; height:
             </p>
           )}
         </div>
+        <StarButton name={mountain.name} on={favorite} onClick={onFavorite} />
       </div>
       <div className="strip">
         {PAST_ORDER.map((group) => (

@@ -5,7 +5,8 @@ import { fetchForecasts } from '../lib/open-meteo.ts';
 import { fetchConditions } from '../lib/snotel.ts';
 import { fetchHistory } from '../lib/snow-history.ts';
 
-const BATCH = 3;
+// More than one per run goes over the CPU limit.
+const BATCH = 1;
 const MAX_AGE = 3 * 3600;
 const RETRY_AFTER = 30 * 60;
 

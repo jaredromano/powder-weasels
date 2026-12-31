@@ -16,7 +16,8 @@ import {
   type WindowHours,
 } from '../../shared/types.ts';
 import { MOUNTAINS, MOUNTAINS_BY_ID } from '../../shared/mountains.ts';
-import type { AppEnv } from '../env.ts';
+import { stationMissedSnow } from '../../shared/snow-math.ts';
+import type { AppEnv, Env } from '../env.ts';
 import {
   type HourlyByModel,
   loadForecast,
@@ -28,32 +29,59 @@ import {
 import { fail } from '../lib/http.ts';
 import { localDays, type LocalDay } from '../lib/local-days.ts';
 import type { StoredConditions } from '../lib/snotel.ts';
-import { hasNearStation, PAST_DAYS, pastGroups, stationMissedSnow, type StoredHistory, toPastDays } from '../lib/snow-history.ts';
+import { hasNearStation, PAST_DAYS, pastGroups, type StoredHistory, toPastDays } from '../lib/snow-history.ts';
 
 // During a long SNOTEL outage, old readings would otherwise pass for current conditions.
 const CONDITIONS_MAX_AGE = 48 * 3600;
 // Gains for today and the last 24 hours end at the latest depth reading, so an old one would miss too much.
 const GAIN_MAX_AGE = 6 * 3600;
 
+/** Raise it when the list's shape changes, so rows saved by the previous release aren't served. */
+export const LIST_VERSION = 1;
+
 type Outlook = NonNullable<MountainSummary['outlook']>;
 
 export const forecastRoutes = new Hono<AppEnv>();
 
-// Raise the version when the answer's shape changes: phones may still hold a copy of the old one.
+// Raise the version when the answer's shape changes: phones may still hold a copy of the old one. For the list, raise LIST_VERSION too.
 forecastRoutes.get('/v2/mountains', async (c) => {
   const now = Math.floor(Date.now() / 1000);
+  const { results } = await c.env.DB.prepare('SELECT mountain_id, summary_json FROM list_rows WHERE version = ? AND expires_at > ?')
+    .bind(LIST_VERSION, now)
+    .all<{ mountain_id: string; summary_json: string }>();
+  const rows = new Map(results.map((r) => [r.mountain_id, r.summary_json]));
+  // None are missing unless the list job isn't running or it is just past a mountain's midnight.
+  const missing = MOUNTAINS.filter((m) => !rows.has(m.id));
+  for (const { summary } of await listMountains(c.env, now, missing)) rows.set(summary.mountain.id, JSON.stringify(summary));
+
+  // Rows are up to 4 minutes old, so an answer stays within about 5.
+  cachePublicly(c, 60);
+  // Joined as text: parsing and writing it all again would use up the CPU limit.
+  return c.body(`[${MOUNTAINS.map((m) => rows.get(m.id)).join()}]`, 200, { 'Content-Type': 'application/json' });
+});
+
+/** `dayEnd` is the mountain's next midnight. */
+export async function listMountains(
+  env: Env,
+  now: number,
+  mountains: Mountain[],
+): Promise<{ summary: MountainSummary; dayEnd: number }[]> {
+  if (mountains.length === 0) return [];
+  const ids = JSON.stringify(mountains.map((m) => m.id));
   // SQLite pulls out the summit snowfall, so the Worker doesn't spend its CPU limit parsing every full forecast.
-  const [forecasts, conditions, histories] = await c.env.DB.batch([
-    c.env.DB.prepare(
+  const [forecasts, conditions, histories] = await env.DB.batch([
+    env.DB.prepare(
       `SELECT mountain_id, fetched_at, json_extract(data_json, '$.startHour') AS start_hour,
               json_extract(data_json, '$.snowIn.summit') AS summit
-       FROM forecasts WHERE data_json IS NOT NULL`,
-    ),
-    c.env.DB.prepare('SELECT mountain_id, data_json FROM conditions WHERE data_json IS NOT NULL'),
-    c.env.DB.prepare(
+       FROM forecasts WHERE data_json IS NOT NULL AND mountain_id IN (SELECT value FROM json_each(?))`,
+    ).bind(ids),
+    env.DB.prepare(
+      'SELECT mountain_id, data_json FROM conditions WHERE data_json IS NOT NULL AND mountain_id IN (SELECT value FROM json_each(?))',
+    ).bind(ids),
+    env.DB.prepare(
       `SELECT mountain_id, json_extract(data_json, '$.dates', '$.snowIn.summit') AS summit
-       FROM snow_history WHERE data_json IS NOT NULL`,
-    ),
+       FROM snow_history WHERE data_json IS NOT NULL AND mountain_id IN (SELECT value FROM json_each(?))`,
+    ).bind(ids),
   ]);
   const forecastRows = new Map(
     (forecasts!.results as { mountain_id: string; fetched_at: number; start_hour: number; summit: string }[]).map((r) => [
@@ -75,15 +103,14 @@ forecastRoutes.get('/v2/mountains', async (c) => {
   );
 
   // Working out local dates is slow, so do it once per timezone.
-  const calendars = new Map([...new Set(MOUNTAINS.map((m) => m.timezone))].map((zone) => [zone, calendar(zone, now)]));
+  const calendars = new Map([...new Set(mountains.map((m) => m.timezone))].map((zone) => [zone, calendar(zone, now)]));
 
-  cachePublicly(c);
-  return c.json<MountainSummary[]>(
-    MOUNTAINS.map((mountain) => {
-      const { pastDates, days } = calendars.get(mountain.timezone)!;
-      const row = forecastRows.get(mountain.id);
-      const snow = row && (JSON.parse(row.summit) as HourlyByModel);
-      return summary(
+  return mountains.map((mountain) => {
+    const { pastDates, days } = calendars.get(mountain.timezone)!;
+    const row = forecastRows.get(mountain.id);
+    const snow = row && (JSON.parse(row.summit) as HourlyByModel);
+    return {
+      summary: summary(
         mountain,
         now,
         row?.fetched_at,
@@ -92,10 +119,11 @@ forecastRoutes.get('/v2/mountains', async (c) => {
         conditionRows.get(mountain.id),
         historyRows.get(mountain.id),
         pastDates,
-      );
-    }),
-  );
-});
+      ),
+      dayEnd: days[0]!.end,
+    };
+  });
+}
 
 forecastRoutes.get('/v2/mountains/:id', async (c) => {
   const mountain = MOUNTAINS_BY_ID.get(c.req.param('id'));
@@ -123,7 +151,7 @@ forecastRoutes.get('/v2/mountains/:id', async (c) => {
   // After midnight, the stored gain is yesterday's until the next refresh.
   const hasGainToday =
     conditions?.gainToday?.date === today.date && now - Date.parse(conditions.observedAt) / 1000 <= GAIN_MAX_AGE;
-  cachePublicly(c);
+  cachePublicly(c, 300);
   return c.json<MountainDetail>({
     ...summary(
       mountain,
@@ -148,8 +176,8 @@ forecastRoutes.get('/v2/mountains/:id', async (c) => {
   });
 });
 
-function cachePublicly(c: Context) {
-  c.header('Cache-Control', 'public, max-age=300');
+function cachePublicly(c: Context, seconds: number) {
+  c.header('Cache-Control', `public, max-age=${seconds}`);
 }
 
 function calendar(timezone: string, now: number) {

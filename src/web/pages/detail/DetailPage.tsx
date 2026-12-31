@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { Band, MountainDetail, SnowRange } from '../../../shared/types.ts';
 import { PileKey, SavedNotice } from '../../components/snow.tsx';
-import { buttonClass, Card, EmptyState, ErrorState, Loading, Notice, Segmented } from '../../components/ui.tsx';
+import { buttonClass, Card, EmptyState, ErrorState, Loading, Notice, Segmented, StarButton } from '../../components/ui.tsx';
 import { age, feet, inches, isStale, localDate, modelsSentence } from '../../lib/format.ts';
+import { useFavorites } from '../../lib/favorites.ts';
 import { useMe } from '../../lib/me.tsx';
 import { BAND_NAMES, whenText } from '../../lib/outlook.ts';
 import { useApi } from '../../lib/use-api.ts';
@@ -31,6 +32,7 @@ export function DetailPage() {
 function Detail({ id }: { id: string }) {
   const { data, savedAt, error, reload } = useApi<MountainDetail>(`/v2/mountains/${encodeURIComponent(id)}`);
   const { settled } = useMe();
+  const { favorites, toggle } = useFavorites();
   const [band, setBand] = useState<Band>('summit');
   useTitle(data?.mountain.name);
 
@@ -56,9 +58,12 @@ function Detail({ id }: { id: string }) {
       <div className="detail-main">
         <header className="detail-head">
           <Link to="/" className="back">
-            All mountains
+            Mountains
           </Link>
-          <h1>{mountain.name}</h1>
+          <div className="title-row">
+            <h1>{mountain.name}</h1>
+            <StarButton name={mountain.name} on={favorites.includes(id)} onClick={() => toggle(id)} />
+          </div>
           <p className="hint">
             {mountain.region}. {forecastAt ? `Forecast updated ${age(forecastAt)}.` : 'No forecast yet.'}
           </p>
@@ -126,7 +131,7 @@ function Detail({ id }: { id: string }) {
             <DailyWeather days={days} mountain={mountain} />
           </section>
         )}
-        <PastSnow todaySoFar={data.todaySoFar} days={data.pastDays} band={band} mountain={mountain} />
+        <PastSnow todaySoFar={data.todaySoFar} days={data.pastDays} mountain={mountain} />
       </div>
 
       <div className="detail-side">

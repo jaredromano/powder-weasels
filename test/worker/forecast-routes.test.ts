@@ -136,7 +136,8 @@ it('lists every mountain, with or without a forecast', async () => {
   await saveForecast(storedForecast(MIDNIGHT, 240, { gfs: 0.5, ecmwf: 0.25, gem: null }));
   await saveConditions(NOW - HOUR);
   const res = await get('/v2/mountains');
-  expect(res.headers.get('Cache-Control')).toBe('public, max-age=300');
+  expect(res.headers.get('Cache-Control')).toBe('public, max-age=60');
+  expect(res.headers.get('Content-Type')).toBe('application/json');
   const [a, b] = (await res.json()) as MountainSummary[];
   expect(a).toMatchObject({ stale: false, forecastAt: '2026-12-29T19:00:00.000Z', conditions: { depthIn: 30 } });
   expect(a!.outlook!.days[0]).toEqual({
