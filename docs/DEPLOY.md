@@ -64,6 +64,7 @@ Run each command below and paste or type the value when it asks. The value stays
 | `npx wrangler secret put VAPID_PRIVATE_KEY` | The private key you just printed |
 | `npx wrangler secret put VAPID_SUBJECT` | Your app's full address, starting with `https://`. Push services see it as the contact |
 | `npx wrangler secret put INVITE_CODE` | A code that is easy to type on a phone but hard to guess, such as three unrelated words with dashes. Capitals count |
+| `npx wrangler secret put ADMIN_CODE` | A different, harder code that only you know. It opens the member list, where people can be removed |
 | `npx wrangler secret put GEMINI_API_KEY` | Optional: a key from https://aistudio.google.com/apikey. Without it the digest uses a plain sentence |
 
 `VAPID_SUBJECT` must start with `https://` or `mailto:` and have no spaces or angle brackets. Otherwise every notification fails.
@@ -138,14 +139,15 @@ People who already joined stay in.
 
 ### Remove someone
 
-Find their id, then delete them. This also deletes their alerts, devices and ski days, and can't be undone.
-
-```powershell
-npx wrangler d1 execute DB --remote --command "SELECT id, display_name FROM members"
-npx wrangler d1 execute DB --remote --command "DELETE FROM members WHERE id = 'PASTE-ID-HERE'"
-```
+In the app, open **Settings**, then **Manage members**, enter the admin code once and tap **Remove**. This also deletes their alerts, devices and ski days, and can't be undone.
 
 Change the invite code too, or they can join again.
+
+Each device has to enter the admin code once. To end admin access everywhere, set a new code:
+
+```powershell
+npx wrangler secret put ADMIN_CODE
+```
 
 ### Update the app
 
@@ -178,7 +180,19 @@ npm run db:migrate:remote
 npm run deploy
 ```
 
-To go back to the previous version, run `npx wrangler rollback`. It doesn't undo database changes or the job schedules. If the schedules changed in between, deploy the older code instead, or its jobs won't run. Undo the change on `main` too, or the next push brings it back.
+To go back to the previous version, run `npx wrangler rollback`. It doesn't undo database changes or the job schedules. Setting a secret also counts as a version: if you set one since the last deploy, find the version you want with `npx wrangler deployments list` and run `npx wrangler rollback VERSION-ID`, then set that secret again. If the schedules changed in between, deploy the older code instead, or its jobs won't run. Undo the change on `main` too, or the next push brings it back.
+
+### Hear about it when forecasts stop
+
+Every 4 hours GitHub runs **Check the live site**. It fails when the site is down, when more than a fifth of the forecasts are over 8 hours old, or when more than half of the snow stations have no reading, or one over 36 hours old. A station that is silent for 24 hours counts as having none. GitHub then emails whoever last changed the schedule in `.github/workflows/check-live.yml`, if their GitHub notification settings allow emails for failed workflows. It doesn't check that alerts and digests go out.
+
+To run it yourself:
+
+```powershell
+node scripts/check-live.mjs
+```
+
+GitHub switches scheduled runs off in a public repo after 60 days without a commit, such as over the summer. Turn it on again under **Actions**, **Check the live site**.
 
 ### Watch the free limits
 
@@ -203,7 +217,9 @@ Then deploy again. Cloudflare's paid Workers plan also raises the limit.
 | What you see | Try |
 |---|---|
 | "Joining is closed right now" | `INVITE_CODE` isn't set. See step 4 |
+| "Managing members isn't set up on the server yet" | `ADMIN_CODE` isn't set. See step 4 |
 | "Notifications aren't set up on the Powder Weasels server yet" | `VAPID_PUBLIC_KEY` isn't set |
 | "The test notification couldn't be sent" | Check `VAPID_SUBJECT` and that both keys come from the same pair, then watch `npx wrangler tail powder-weasels` while you try again. Look for "push rejected" or "push failed" |
 | "Too many tries" when joining | Ten wrong codes in an hour from one network. Wait an hour |
 | "Old forecast" on every mountain | In the dashboard, open **powder-weasels**, then **Observability**, and look for "refresh forecasts failed". The run itself still shows as successful. A 429 means Open-Meteo is limiting requests and usually clears by itself. If nothing is there, look under Trigger Events for "exceeded CPU" |
+| An email that "Check the live site" failed | Open the run and read its two counts. For old forecasts, see the row above. For snow stations, look under **Observability** for "refresh conditions failed". If the USDA's SNOTEL service is down, wait. If the site didn't answer at all, check the Cloudflare dashboard |

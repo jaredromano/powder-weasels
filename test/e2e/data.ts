@@ -1,4 +1,5 @@
 export const INVITE_CODE = 'e2e-powder';
+export const ADMIN_CODE = 'e2e-boss';
 export const SNOWY = 'snowbird';
 export const SNOWY_LATER = 'alta';
 export const OLD_FORECAST = 'mt-baker';

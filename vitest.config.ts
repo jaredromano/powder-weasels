@@ -12,6 +12,7 @@ export default defineConfig({
               bindings: {
                 TEST_MIGRATIONS: await readD1Migrations('./migrations'),
                 INVITE_CODE: 'test-invite',
+                ADMIN_CODE: 'test-admin',
                 VAPID_SUBJECT: 'https://example.test',
                 GEMINI_API_KEY: '',
               },

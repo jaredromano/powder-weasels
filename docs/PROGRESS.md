@@ -19,7 +19,9 @@ Status: `todo`, `doing`, `built` (tests pass), `reviewed` (independent review do
 | 12 | Favorites; past days by elevation | `lib/favorites`, `ListPage`, `detail/DayTables` | reviewed |
 | 13 | List prepared every minute, one mountain per refresh | `jobs/list`, `jobs/refresh`, `routes/forecast`, `0003_list_rows` | reviewed |
 | 14 | Deploy automatically on a push to `main` | `.github/workflows/deploy.yml`, `docs/DEPLOY.md` | reviewed |
-| 15 | 36 more Epic Pass mountains, pass and region filters, refresh every 2 min | `mountains.ts`, `lib/filters`, `ListPage`, `jobs/` | tested |
+| 15 | 36 more Epic Pass mountains, pass and region filters, refresh every 2 min | `mountains.ts`, `lib/filters`, `ListPage`, `jobs/` | live |
+| 16 | Weasel icon, no list headline, taps on bars open the mountain | `icon.svg`, `make-icons.mjs`, `Shell`, `ListPage` | live |
+| 17 | Remove members, change your name, live-site check | `routes/admin`, `MembersPage`, `SettingsPage`, `check-live` | tested |
 
 ## Needs you
 
@@ -30,7 +32,7 @@ Status: `todo`, `doing`, `built` (tests pass), `reviewed` (independent review do
 
 - https://powder-weasels.roma-apps.workers.dev, on the free plan, with its D1 database, five timed jobs and secrets.
 - Joining and a test notification worked on a real phone.
-- The first forecast runs used 11-22 ms of CPU, over the 10 ms limit, but all finished. After the list job (2026-12-31, 38 mountains): list 2 ms median and 20 max, forecasts 8 and 16, snow 8 and 16, list job 7 and 16. Nothing failed. Measure again with 74.
+- The first forecast runs used 11-22 ms of CPU, over the 10 ms limit, but all finished. With the list job and 74 mountains (2026-12-31, 40 min), median and max: list 2 and 6 ms, forecasts 6 and 8, snow 5 and 13, list job 7 and 15 (over 10 in 8 of 39 runs). Nothing failed. If list jobs start failing, raise `PARTS`.
 
 ## Verified on 2026-12-29
 
@@ -56,7 +58,6 @@ Went through every page on phone, tablet and desktop sizes, light and dark. Fixe
 
 Not tested yet:
 
-- CPU time on Cloudflare after the list job (task 13). Before it, the list took a median of 12 ms and up to 22, a forecast run 19 and a snow run 11; nothing failed. Expected now: list 2-5 ms, forecast 6-9, snow 5-8, list job 4-7.
 - Alert and digest runs that send to 8 devices are the likeliest to go over: 17 and 11-13 ms in the same test. Most of that is encryption, which Node may overstate. Look for "exceeded CPU" after deploying; `docs/DEPLOY.md` says what to lower.
 - iPhone install, permission and delivery need a real phone; the steps come from published descriptions.
 - Gemini text has only been tested against fake responses.
@@ -81,8 +82,8 @@ Known limits:
 - For the first visit after midnight the list is partly worked out on request, which takes more CPU with 74 mountains.
 - One person on two devices counts as two members.
 - Members rejoin as a new person after 400 days, because the sign-in isn't renewed.
-- A display name can't be changed in the app, though the API supports it.
-- There is no admin page: removing a member takes a database command.
+- An admin can't remove another admin's code from one device only; changing the code ends it for all.
+- The live-site check doesn't cover alerts and digests, and GitHub pauses it after 60 days without a commit.
 - For up to 5 minutes, an offline forecast can come from the browser's own cache without a "saved" notice.
 - Keyboard focus is lost when a save removes the control that was used: joining, turning notifications on or off, and leaving a ski day nobody else is in.
 - If the first check after opening the app fails, a device with notifications on says it isn't set up until "Try again" or the next return to the app. Alerts still arrive.

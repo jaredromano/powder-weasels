@@ -10,6 +10,7 @@ import { CrashPage } from './pages/CrashPage.tsx';
 import { DetailPage } from './pages/detail/DetailPage.tsx';
 import { ListPage } from './pages/ListPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
+import { MembersPage } from './pages/settings/MembersPage.tsx';
 import { SettingsPage } from './pages/settings/SettingsPage.tsx';
 import { WhosInPage } from './pages/WhosInPage.tsx';
 import './styles.css';
@@ -28,6 +29,7 @@ const router = createBrowserRouter([
       { path: '/m/:id', element: <DetailPage /> },
       { path: '/whos-in', element: <WhosInPage /> },
       { path: '/settings', element: <SettingsPage /> },
+      { path: '/settings/members', element: <MembersPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

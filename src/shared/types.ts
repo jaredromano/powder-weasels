@@ -124,6 +124,14 @@ export interface Me {
   digestEnabled: boolean;
   follows: Follow[];
   pushDevices: number;
+  admin: boolean;
+}
+
+export interface MemberInfo {
+  id: string;
+  displayName: string;
+  joinedAt: string;
+  pushDevices: number;
 }
 
 export interface SkiDay {

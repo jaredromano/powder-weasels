@@ -48,6 +48,7 @@ describe('join', () => {
       digestEnabled: false,
       follows: [],
       pushDevices: 0,
+      admin: false,
     });
 
     const cookie = res.headers.get('set-cookie')!;

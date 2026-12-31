@@ -391,6 +391,8 @@ main {
 
 .sheet-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 1.25rem;
   padding: 1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
 }
@@ -400,6 +402,14 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+}
+
+.sheet header h2 {
+  min-width: 0;
+}
+
+.sheet header .button {
+  flex: none;
 }
 
 .sheet[open] {
@@ -663,7 +673,7 @@ main {
   width: 100%;
 }
 
-.ski-day {
+.list-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -672,16 +682,17 @@ main {
   border-bottom: 1px solid var(--line);
 }
 
-.ski-day > div {
+.list-row > div {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.ski-day a {
+.list-row a,
+.list-row strong {
   font-weight: 600;
 }
 
-.ski-day .button {
+.list-row .button {
   flex: none;
 }
 

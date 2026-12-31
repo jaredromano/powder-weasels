@@ -1,7 +1,7 @@
 import { createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { devices, expect, type Page, test } from '@playwright/test';
-import { INVITE_CODE } from './data.ts';
+import { ADMIN_CODE, INVITE_CODE } from './data.ts';
 
 async function join(page: Page, name: string) {
   await page.goto('/settings');
@@ -521,6 +521,83 @@ test('saving keeps keyboard focus and ignores a second press', async ({ page }) 
   await page.keyboard.press('Enter');
   await expect(done).toHaveAttribute('aria-busy', 'false');
   expect(saves).toBe(1);
+});
+
+test('a member can change their name', async ({ page }) => {
+  await join(page, 'Jo');
+  await page.getByRole('button', { name: 'Change your name' }).click();
+  const name = page.getByRole('dialog').getByLabel('Your name');
+  await expect(name).toHaveValue('Jo');
+  await name.fill('   ');
+  await name.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('Enter a name of 1 to 30 characters.');
+  await name.fill('Joanna');
+  await name.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText("You're in as Joanna.")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change your name' })).toBeFocused();
+  await page.reload();
+  await expect(page.getByText("You're in as Joanna.")).toBeVisible();
+});
+
+test('the admin code opens the member list, where someone can be removed', async ({ page, browser, baseURL }) => {
+  const friend = await browser.newContext({ baseURL });
+  const friendPage = await friend.newPage();
+  await join(friendPage, 'TheLegendaryPowderHoundMike');
+  await page.setViewportSize({ width: 375, height: 700 });
+  await join(page, 'Organizer');
+  await page.getByRole('link', { name: 'Manage members' }).click();
+  await page.getByLabel('Admin code').fill(INVITE_CODE);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('alert')).toHaveText("That admin code isn't right.");
+  await page.getByLabel('Admin code').fill(ADMIN_CODE);
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  const you = page.getByRole('listitem').filter({ hasText: 'Organizer' });
+  await expect(you.getByText('You', { exact: true })).toBeVisible();
+  await expect(you.getByRole('button')).toHaveCount(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Remove TheLegendaryPowderHoundMike' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByText('Notifications off.')).toBeVisible();
+  expect(await sheet.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove TheLegendaryPowderHoundMike' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('listitem').filter({ hasText: 'TheLegendaryPowderHoundMike' })).toHaveCount(0);
+  await expect(you).toBeVisible();
+
+  await friendPage.reload();
+  await expect(friendPage.getByRole('heading', { name: 'Join Powder Weasels' })).toBeVisible();
+  await friend.close();
+});
+
+test('a changed admin code asks for the new one and then works', async ({ page }) => {
+  await join(page, 'New Code Nora');
+  await page.getByRole('link', { name: 'Manage members' }).click();
+  const enter = async () => {
+    await page.getByLabel('Admin code').fill(ADMIN_CODE);
+    await page.getByRole('button', { name: 'Continue' }).click();
+  };
+  await enter();
+  const you = page.getByRole('listitem').filter({ hasText: 'New Code Nora' });
+  await expect(you).toBeVisible();
+
+  const refuse = (status: number, code: string) =>
+    page.route('**/api/admin/members', (route) => route.fulfill({ status, json: { error: { code, message: 'No.' } } }));
+  await page.getByRole('link', { name: 'Settings' }).first().click();
+  await refuse(403, 'not_admin');
+  await page.getByRole('link', { name: 'Manage members' }).click();
+  await expect(page.getByLabel('Admin code')).toBeVisible();
+  await page.unroute('**/api/admin/members');
+  await enter();
+  await expect(you).toBeVisible();
+
+  await page.getByRole('link', { name: 'Settings' }).first().click();
+  await refuse(401, 'unauthenticated');
+  await page.getByRole('link', { name: 'Manage members' }).click();
+  await expect(page.getByText('Join first, then come back here.')).toBeVisible();
 });
 
 test('leaving deletes the member and their ski days', async ({ page, browser, baseURL }) => {

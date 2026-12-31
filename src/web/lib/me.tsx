@@ -28,7 +28,9 @@ export function MeProvider({ children }: { children: ReactNode }) {
     writes.current++;
     setMeValue(next);
     setStatus('ready');
-    if (!next) forget('/ski-days');
+    if (next) return;
+    forget('/ski-days');
+    forget('/admin/members');
   }, []);
 
   const reload = useCallback(async () => {

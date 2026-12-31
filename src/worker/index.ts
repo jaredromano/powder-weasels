@@ -5,6 +5,7 @@ import { runDigest } from './jobs/digest.ts';
 import { runList } from './jobs/list.ts';
 import { runForecastRefresh, runSnowRefresh } from './jobs/refresh.ts';
 import { fail } from './lib/http.ts';
+import { adminRoutes } from './routes/admin.ts';
 import { forecastRoutes } from './routes/forecast.ts';
 import { memberRoutes } from './routes/members.ts';
 import { skiDayRoutes } from './routes/ski-days.ts';
@@ -13,6 +14,7 @@ const app = new Hono<AppEnv>().basePath('/api');
 app.route('/', forecastRoutes);
 app.route('/', memberRoutes);
 app.route('/', skiDayRoutes);
+app.route('/', adminRoutes);
 app.notFound((c) => fail(c, 404, 'not_found', 'Not found.'));
 app.onError((err, c) => {
   console.error('request failed', err);

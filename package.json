@@ -15,7 +15,7 @@
     "dev:api": "wrangler dev --port 8787"
   },
   "dependencies": {
-    "hono": "^5.0.6",
+    "hono": "^5.0.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8",
@@ -32,5 +32,8 @@
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
     "wrangler": "^4.177.0"
+  },
+  "overrides": {
+    "ws": "^8.23.4"
   }
 }

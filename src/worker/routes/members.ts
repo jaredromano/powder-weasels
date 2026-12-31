@@ -4,20 +4,19 @@ import { MOUNTAINS_BY_ID } from '../../shared/mountains.ts';
 import { BANDS, WINDOWS, type AppConfig, type Follow, type Me } from '../../shared/types.ts';
 import {
   clearSessionCookie,
-  hmacHex,
+  isAdmin,
   newSessionToken,
   requireMember,
   requireSameOrigin,
-  secretsMatch,
   sessionMember,
   setSessionCookie,
   unauthenticated,
   type MemberEnv,
 } from '../lib/auth.ts';
-import { fail } from '../lib/http.ts';
+import { refuseCode } from '../lib/code-attempts.ts';
+import { fail, readBody } from '../lib/http.ts';
 import { isAllowedPushEndpoint, sendPush, type PushTarget } from '../lib/push.ts';
 
-const MAX_JOIN_ATTEMPTS = 10;
 const MAX_DEVICES = 5;
 const TEST_INTERVAL_SECONDS = 30;
 
@@ -72,36 +71,26 @@ memberRoutes.post('/join', async (c) => {
     return writeAndReturnMe(c);
   }
 
-  const db = c.env.DB;
-  const now = unixNow();
-  const hour = Math.floor(now / 3600);
-  const ipHash = await hmacHex(inviteCode, ipBucket(c.req.header('cf-connecting-ip') ?? 'unknown'));
-
-  // Claim an attempt before checking the code, so parallel guesses can't pass the limit.
-  const [, claimed] = await db.batch([
-    db.prepare('DELETE FROM join_attempts WHERE hour < ?').bind(hour),
-    db
-      .prepare(
-        `INSERT INTO join_attempts (ip_hash, hour, attempts) VALUES (?1, ?2, 1)
-         ON CONFLICT (ip_hash, hour) DO UPDATE SET attempts = attempts + 1 WHERE attempts < ?3
-         RETURNING attempts`,
-      )
-      .bind(ipHash, hour, MAX_JOIN_ATTEMPTS),
-  ]);
-  if (!claimed?.results.length) return fail(c, 429, 'too_many_attempts', 'Too many tries. Wait an hour and try again.');
-  if (!(await secretsMatch(body.inviteCode, inviteCode))) return fail(c, 403, 'bad_code', "That invite code isn't right.");
+  const refusal = await refuseCode(c, inviteCode, body.inviteCode, "That invite code isn't right.");
+  if (refusal) return refusal;
 
   const id = crypto.randomUUID();
   const { token, tokenHash } = await newSessionToken();
-  await db.batch([
-    db
-      .prepare('INSERT INTO members (id, display_name, token_hash, timezone, created_at) VALUES (?, ?, ?, ?, ?)')
-      .bind(id, body.displayName, tokenHash, body.timezone, now),
-    // Only failures count: friends on one Wi-Fi share an IP.
-    db.prepare('UPDATE join_attempts SET attempts = attempts - 1 WHERE ip_hash = ? AND hour = ?').bind(ipHash, hour),
-  ]);
+  await c.env.DB.prepare(
+    'INSERT INTO members (id, display_name, token_hash, timezone, created_at) VALUES (?, ?, ?, ?, ?)',
+  )
+    .bind(id, body.displayName, tokenHash, body.timezone, unixNow())
+    .run();
   setSessionCookie(c, token);
-  const me: Me = { id, displayName: body.displayName, timezone: body.timezone, digestEnabled: false, follows: [], pushDevices: 0 };
+  const me: Me = {
+    id,
+    displayName: body.displayName,
+    timezone: body.timezone,
+    digestEnabled: false,
+    follows: [],
+    pushDevices: 0,
+    admin: false,
+  };
   return c.json(me, 201);
 });
 
@@ -222,7 +211,7 @@ memberRoutes.post('/me/push/test', async (c) => {
 });
 
 /** Runs the writes and reads the member back in one transaction. */
-async function writeAndReturnMe(c: Context<MemberEnv>, ...writes: D1PreparedStatement[]) {
+export async function writeAndReturnMe(c: Context<MemberEnv>, ...writes: D1PreparedStatement[]) {
   const db = c.env.DB;
   const id = c.var.member.id;
   const results = await db.batch([
@@ -253,13 +242,8 @@ async function writeAndReturnMe(c: Context<MemberEnv>, ...writes: D1PreparedStat
     digestEnabled: member.digest_enabled === 1,
     follows: (follows?.results ?? []) as Follow[],
     pushDevices: member.push_devices,
+    admin: await isAdmin(c),
   });
-}
-
-async function readBody<T>(c: Context, schema: z.ZodType<T>) {
-  const json: unknown = await c.req.json().catch(() => undefined);
-  const parsed = schema.safeParse(json);
-  return parsed.success ? parsed.data : fail(c, 400, 'invalid', parsed.error.issues[0]?.message ?? 'Invalid request.');
 }
 
 function isIanaTimezone(name: string): boolean {
@@ -270,19 +254,6 @@ function isIanaTimezone(name: string): boolean {
   } catch {
     return false;
   }
-}
-
-/** One IPv6 customer usually holds a whole /64, so count that as a single address. */
-function ipBucket(ip: string): string {
-  if (!ip.includes(':')) return ip;
-  const [head = '', tail] = ip.split('::');
-  const groups = head ? head.split(':') : [];
-  if (tail !== undefined) {
-    const last = tail ? tail.split(':') : [];
-    while (groups.length + last.length < 8) groups.push('0');
-    groups.push(...last);
-  }
-  return groups.slice(0, 4).join(':');
 }
 
 function unixNow(): number {

@@ -199,4 +199,5 @@ export const me: Me = {
   digestEnabled: false,
   follows: [{ mountainId: 'arapahoe-basin', thresholdIn: 6, windowHours: 48, band: 'summit' }],
   pushDevices: 0,
+  admin: false,
 };

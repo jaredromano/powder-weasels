@@ -5,7 +5,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { MOUNTAINS } from '../../src/shared/mountains.ts';
 import { BANDS, FORECAST_DAYS } from '../../src/shared/types.ts';
 import { localDays } from '../../src/worker/lib/local-days.ts';
-import { INVITE_CODE, NO_FORECAST, OLD_FORECAST, PAST_FROM_MODELS, SNOWY, SNOWY_LATER } from './data.ts';
+import { ADMIN_CODE, INVITE_CODE, NO_FORECAST, OLD_FORECAST, PAST_FROM_MODELS, SNOWY, SNOWY_LATER } from './data.ts';
 
 const port = process.argv[2]!;
 const DIR = '.wrangler/e2e';
@@ -30,7 +30,7 @@ spawn(
     WRANGLER, 'dev', '--port', port, '--inspector-port', String(Number(port) + 1000),
     '--persist-to', `${DIR}/state`, '--assets', `${DIR}/dist`, '--show-interactive-dev-session=false',
     // Empty values keep keys in .dev.vars out of the tests.
-    '--var', `INVITE_CODE:${INVITE_CODE}`, '--var', 'VAPID_PUBLIC_KEY:', '--var', 'GEMINI_API_KEY:',
+    '--var', `INVITE_CODE:${INVITE_CODE}`, '--var', `ADMIN_CODE:${ADMIN_CODE}`, '--var', 'VAPID_PUBLIC_KEY:', '--var', 'GEMINI_API_KEY:',
   ],
   { stdio: 'inherit', env },
 );

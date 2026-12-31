@@ -6,6 +6,7 @@ import { fail } from './http.ts';
 export interface SessionMember {
   id: string;
   timezone: string;
+  adminHash: string | null;
 }
 export type MemberEnv = AppEnv & { Variables: { member: SessionMember } };
 
@@ -51,7 +52,7 @@ export function unauthenticated(c: Context) {
 export async function sessionMember(c: Context<MemberEnv>): Promise<SessionMember | null> {
   const token = getCookie(c, COOKIE);
   if (!token) return null;
-  return c.env.DB.prepare('SELECT id, timezone FROM members WHERE token_hash = ?')
+  return c.env.DB.prepare('SELECT id, timezone, admin_hash AS adminHash FROM members WHERE token_hash = ?')
     .bind(toHex(await sha256(token)))
     .first<SessionMember>();
 }
@@ -60,6 +61,19 @@ export const requireMember: MiddlewareHandler<MemberEnv> = async (c, next) => {
   const member = await sessionMember(c);
   if (!member) return unauthenticated(c);
   c.set('member', member);
+  await next();
+};
+
+export const adminHash = (adminCode: string, memberId: string) => hmacHex(adminCode, memberId);
+
+export async function isAdmin(c: Context<MemberEnv>): Promise<boolean> {
+  const { id, adminHash: stored } = c.var.member;
+  const adminCode = c.env.ADMIN_CODE;
+  return !!adminCode && stored !== null && stored === (await adminHash(adminCode, id));
+}
+
+export const requireAdmin: MiddlewareHandler<MemberEnv> = async (c, next) => {
+  if (!(await isAdmin(c))) return fail(c, 403, 'not_admin', 'Enter the admin code first.');
   await next();
 };
 

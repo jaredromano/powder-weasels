@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Me } from '../../../shared/types.ts';
 import { IphoneInstallSteps } from '../../components/install.tsx';
-import { ActionError, Button, Card, Loading, Sheet, Switch } from '../../components/ui.tsx';
+import { ActionError, Button, buttonClass, Card, Field, Loading, Sheet, Switch } from '../../components/ui.tsx';
 import { request } from '../../lib/api.ts';
 import { useInstallPrompt } from '../../lib/install-prompt.ts';
 import { useMe } from '../../lib/me.tsx';
@@ -10,6 +10,7 @@ import { useNotifications } from '../../lib/notifications.tsx';
 import { currentPlatform, mustInstallFirst } from '../../lib/platform.ts';
 import { dropSubscription } from '../../lib/push.ts';
 import { useAction } from '../../lib/use-action.ts';
+import { forget } from '../../lib/use-api.ts';
 import { useTitle } from '../../lib/use-title.ts';
 import { JoinForm } from './JoinForm.tsx';
 import { NotificationsCard } from './NotificationsCard.tsx';
@@ -67,11 +68,68 @@ function MemberSettings({ me }: { me: Me }) {
         <h1 className="lead">Settings</h1>
         <p className="lead-detail">You're in as {me.displayName}.</p>
       </header>
+      <NameSection me={me} />
       <NotificationsCard />
       <DigestCard me={me} />
       <InstallCard />
-      <LeaveSection />
+      <div className="actions">
+        <Link to="/settings/members" className={buttonClass('quiet')}>
+          Manage members
+        </Link>
+        <LeaveSection />
+      </div>
     </div>
+  );
+}
+
+function NameSection({ me }: { me: Me }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <section>
+      <Button look="quiet" onClick={() => setEditing(true)}>
+        Change your name
+      </Button>
+      {editing && <NameSheet me={me} onClose={() => setEditing(false)} />}
+    </section>
+  );
+}
+
+function NameSheet({ me, onClose }: { me: Me; onClose: () => void }) {
+  const { setMe } = useMe();
+  const { busy, error, run } = useAction();
+  const [displayName, setDisplayName] = useState(me.displayName);
+
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    void run(async () => {
+      setMe(await request<Me>('PATCH', '/me', { displayName }));
+      forget('/ski-days');
+      onClose();
+    });
+  };
+
+  return (
+    <Sheet title="Change your name" onClose={onClose}>
+      <form className="stack" onSubmit={save}>
+        <Field label="Your name" hint="Friends see this in who's in.">
+          {(control) => (
+            <input
+              {...control}
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              required
+              maxLength={30}
+              autoComplete="given-name"
+              enterKeyHint="done"
+            />
+          )}
+        </Field>
+        <ActionError error={error} />
+        <Button type="submit" busy={busy}>
+          Save
+        </Button>
+      </form>
+    </Sheet>
   );
 }
 

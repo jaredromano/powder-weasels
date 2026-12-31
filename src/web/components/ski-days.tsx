@@ -23,7 +23,7 @@ export function SkiDayRow({ day, label, me, skiDays }: { day: SkiDay; label: Rea
   const { busy, error, run } = useAction();
   const going = isIn(day, me.id);
   return (
-    <li className="ski-day">
+    <li className="list-row">
       <div>
         {label}
         <p>{peopleText(day, me.id)}</p>

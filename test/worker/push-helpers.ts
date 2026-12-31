@@ -81,7 +81,9 @@ export async function clearDb(): Promise<void> {
 export async function addMember(id: string, options: { timezone?: string; digest?: boolean; devices?: string[] } = {}) {
   const { timezone = 'America/Denver', digest = false, devices = [id] } = options;
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO members VALUES (?, ?, ?, ?, ?, 0)').bind(id, `name-${id}`, `hash-${id}`, timezone, digest ? 1 : 0),
+    env.DB.prepare(
+      `INSERT INTO members (id, display_name, token_hash, timezone, digest_enabled, created_at) VALUES (?, ?, ?, ?, ?, 0)`,
+    ).bind(id, `name-${id}`, `hash-${id}`, timezone, digest ? 1 : 0),
     ...devices.map((device) =>
       env.DB.prepare('INSERT INTO push_subscriptions (id, member_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?, 0)').bind(
         device,

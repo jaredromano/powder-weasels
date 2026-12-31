@@ -103,6 +103,7 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 - Push endpoints are fetched by the server, so allow only https URLs on known push services (FCM, Apple, Mozilla, Microsoft).
 - iPhone keeps a home-screen app's storage separate from Safari's, so joining must happen **inside the installed app**. Onboarding order is install, open, enter code. The code must be easy to type.
 - One person on two devices is two members. Accepted for now.
+- A member who enters `ADMIN_CODE` becomes an admin on that device and can list and remove members. `members.admin_hash` is an HMAC of the member's id keyed with the code, so changing or clearing the code ends all admin access. Wrong codes count toward the same limit as invite codes, separately. If `ADMIN_CODE` is unset, nobody is an admin (503).
 
 ## API (all under `/api`)
 
@@ -120,6 +121,9 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 | POST `/me/push` `{endpoint, keys:{p256dh, auth}}` | yes | `Me`. An existing endpoint moves to this member. Max 5 devices, then 409 `too_many_devices` |
 | DELETE `/me/push` `{endpoint}` | yes | `Me` |
 | POST `/me/push/test` `{endpoint}` | yes | 204; 404 `not_found`; 429 `too_many_attempts` within 30 s; 502 `push_failed` |
+| POST `/admin` `{adminCode}` | yes | `Me` with `admin: true`; 403 `bad_code`; 429 `too_many_attempts`; 503 `admin_closed` |
+| GET `/admin/members` | admin | `MemberInfo[]`; 403 `not_admin` |
+| DELETE `/admin/members/:id` | admin | 204, deletes all of that member's data, also when they are already gone; 400 `invalid` for yourself |
 | GET `/ski-days` | yes | `SkiDay[]`, the member's today to +14 days |
 | PUT / DELETE `/ski-days/:mountainId/:date` | yes | `SkiDay` for that mountain and date; 404 `not_found` |
 
@@ -129,7 +133,7 @@ The mountain page's route sends `Cache-Control: public, max-age=300`. The list s
 
 ## Web app
 
-- Routes: `/` (favorites or all mountains, snowiest first; in All, followed ones lead), `/m/:id` (detail, follow/alert settings, who's in), `/whos-in`, `/settings` (join, install help, notifications, digest, leave).
+- Routes: `/` (favorites or all mountains, snowiest first; in All, followed ones lead), `/m/:id` (detail, follow/alert settings, who's in), `/whos-in`, `/settings` (join, name, install help, notifications, digest, leave), `/settings/members` (admin code, remove members).
 - Every forecast number shows its uncertainty: headline is `agreed`, with the low-high range beside it. Detail shows each model.
 - On the mountain page, how far the models agree comes right after the 5-day headline it belongs to, before anything about days 6-10.
 - Every page checks its data and the sign-in again when the app comes back or the connection returns, so joining or leaving in another tab shows up. A failed check keeps what is on screen.
@@ -165,4 +169,6 @@ The mountain page's route sends `Cache-Control: public, max-age=300`. The list s
 | 2026-12-30 | Favorites are saved on the device, apart from follows | They need no invite code. A follow means "alert me"; a favorite means "show me". In Favorites the pass and region filters don't apply, and an unstarred mountain stays until the view changes, so a wrong tap is easy to undo |
 | 2026-12-30 | Past days show base, mid and summit instead of a range | A range on snow that already fell confused people. The station's reading stays, because the list uses it |
 | 2026-12-30 | The list is worked out by a job, not on request | On the live site it took 12 ms of CPU, up to 22. Joining saved text takes a fraction |
+| 2026-12-31 | Admins enter a separate code, stored per device | The first member can't be the admin for good: reinstalling the app on an iPhone makes a new member |
+| 2026-12-31 | GitHub checks the live site, not a job in the Worker | It also notices when Cloudflare or the jobs are down, and all five free timed jobs are taken |
 | 2026-12-31 | No headline above the list | It named only the top mountain, which the list already shows first |
