@@ -10,7 +10,7 @@ A private snow app for a group of friends. It installs from a link on Android an
 - An optional morning digest
 - A shared "who's in" list of ski days
 
-It runs on Cloudflare's free plan: one Worker, one D1 database and four timed jobs.
+It runs on Cloudflare's free plan: one Worker, one D1 database and five timed jobs.
 
 | To | Read |
 |---|---|

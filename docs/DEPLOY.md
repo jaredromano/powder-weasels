@@ -149,7 +149,28 @@ Change the invite code too, or they can join again.
 
 ### Update the app
 
-After the code changes:
+Push to `main`. GitHub runs every test, applies new database changes, deploys, then checks that the site answers. If a test fails, nothing goes live. Changes only to `docs/` or `.md` files don't deploy. Watch it under **Actions** in the GitHub repo, where **Deploy**, **Run workflow** also starts one by hand.
+
+Database changes go live a moment before the code, so they must also work with the version already running: add tables and columns, and remove old ones in a later update.
+
+**Set it up once:**
+
+1. In Cloudflare, open [Account API tokens](https://dash.cloudflare.com/?to=/:account/api-tokens) and create a custom token with two permissions: **Editor** on the **powder-weasels** Worker only (scope **Specified Workers**), and **D1: Edit** on the account (some pages say Write). The older **Workers Scripts: Edit**, marked legacy, still works in place of Editor but covers every Worker. The ready-made "Edit Cloudflare Workers" token can't change the database. If you set an end date, deploys stop working then.
+2. Save it in GitHub. Paste it when asked:
+
+```powershell
+gh secret set CLOUDFLARE_API_TOKEN --repo OWNER/powder-weasels
+```
+
+3. Save your account ID, which `npx wrangler whoami` shows. It isn't secret:
+
+```powershell
+gh variable set CLOUDFLARE_ACCOUNT_ID --repo OWNER/powder-weasels
+```
+
+The app's own secrets, such as the invite code, stay in Cloudflare. Deploying doesn't change them.
+
+**To deploy from your computer instead:**
 
 ```powershell
 npm test
@@ -157,7 +178,7 @@ npm run db:migrate:remote
 npm run deploy
 ```
 
-The middle command does nothing when there are no new database changes. To go back to the previous version, run `npx wrangler rollback`. It doesn't undo database changes or the job schedules. If the schedules changed in between, deploy the older code instead, or its jobs won't run.
+To go back to the previous version, run `npx wrangler rollback`. It doesn't undo database changes or the job schedules. If the schedules changed in between, deploy the older code instead, or its jobs won't run. Undo the change on `main` too, or the next push brings it back.
 
 ### Watch the free limits
 

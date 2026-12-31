@@ -18,6 +18,7 @@ Status: `todo`, `doing`, `built` (tests pass), `reviewed` (independent review do
 | 11 | Timeline with ten past days and the last 24 h, skier wording | `ListPage`, `components/timeline`, `lib/snow-history`, clients | reviewed |
 | 12 | Favorites; past days by elevation | `lib/favorites`, `ListPage`, `detail/DayTables` | reviewed |
 | 13 | List prepared every minute, one mountain per refresh | `jobs/list`, `jobs/refresh`, `routes/forecast`, `0003_list_rows` | reviewed |
+| 14 | Deploy automatically on a push to `main` | `.github/workflows/deploy.yml`, `docs/DEPLOY.md` | needs the Cloudflare token |
 
 ## Needs you
 
@@ -26,7 +27,7 @@ Status: `todo`, `doing`, `built` (tests pass), `reviewed` (independent review do
 
 ## Live since 2026-12-30
 
-- https://powder-weasels.roma-apps.workers.dev, on the free plan, with its D1 database, four timed jobs and secrets.
+- https://powder-weasels.roma-apps.workers.dev, on the free plan, with its D1 database, five timed jobs and secrets.
 - Joining and a test notification worked on a real phone.
 - The first forecast runs used 11-22 ms of CPU, over the 10 ms limit, but all finished. Requests are smaller since the timeline change; measure again after deploying it.
 
