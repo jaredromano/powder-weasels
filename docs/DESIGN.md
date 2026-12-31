@@ -27,12 +27,23 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 - Hourly snowfall is the sum of the **preceding** hour: a value stamped 06:00 fell 05:00-06:00. Store entry i as the hour starting at `startHour + i*3600`.
 - Request `timeformat=unixtime` and `timezone=GMT`, so hours are plain UTC. Group into days using the mountain's IANA timezone (DST days have 23 or 25 hours).
 - Request from local midnight yesterday, for the last 24 hours, to the end of the tenth local day (`start_hour`, `end_hour`). Snowfall is asked for at every band and weather only at the summit, in two requests, because parsing one big answer used too much CPU. `forecast_days=10` would count UTC days and lose part of today. Match values by timestamp, so gaps upstream become nulls.
-- Convert to inches, °F, mph and feet on ingest. Round only for display.
+- Convert to inches, °F, mph and feet on ingest, snowfall as described under "Snow depth". Round only for display.
 - A model's total for a period is null if any hour in it is missing. A partial total reads as a small storm. Prorate a partial hour at either end.
 - `agreed` = second-highest model total = the amount at least two models reach. Null with fewer than two models.
 - `days` always has ten entries once there is a forecast. A day the stored data no longer covers has null ranges, never 0.
 - Jobs and the list route let SQLite extract only the series they need. The alerts job loads `startHour` and `snowIn`.
 - The elevation adjustment only corrects temperature (rain/snow split and snow ratio). It doesn't add orographic snowfall. The UI says so in an "About these numbers" note.
+
+## Snow depth
+
+- Open-Meteo's `snowfall` is the model's frozen water times a flat 7, for every model and temperature. `snowInches` uses its own ratio: 13.5 at 17°F or colder and 0.28 less per °F above, times `(inches of water that local day / 0.5) ^ -0.2` (at most 1.3), because deep new snow packs down. Never below 5.
+- Fitted to snow and melted water measured by hand at NOAA observer stations within 15 km of the western mountains, winters 2016-2022 (ACIS, `data.rcc-acis.org`), and tested on 2022-2026. Days with a mean of 34°F or more were left out, and so was Oregon, whose one station has much wetter snow. Given the observers' own water, it gets the later winters' total snow within 1% (7:1 got 62%).
+- Pooled over all winters it stays within about 6% for light and heavy days and for broad temperature groups. It is about 15% too deep at 31-34°F, and single stations range from 20% too low (Steamboat) to 29% too high (Pineview Dam). Without the daily amount, days with over 1.5" of water came out a third too deep.
+- Mountains west of 121°W or east of 100°W get 85%. That comes from all-snow days (high under 32°F), where the formula was 13% too high in the Cascades, Midwest and Mid-Atlantic and 21% in the Northeast (32% with Mount Washington). With the 85%, near-freezing and very wet storms there still come out too deep, and so do high Northeast summits (12-24%) and Mt. Hood (22%).
+- SNOTEL depth gain can't be used for the fit. It showed only 6-8" per inch of water because the snowpack settles under new snow.
+- With the archived forecasts for winter 2025-26 at 24 stations, the shown amounts rise from 45% to 77% of the season's measured snow. On days with measured snow it is 64%, and five-day periods with 15" or more reach about half. The rest is mostly water the models miss, which this doesn't touch.
+- Some places were over-forecast that winter: Government Camp near Mt. Hood 2.0 times (1.65 before) and Fraser near Winter Park 1.8 times (0.9 before).
+- Forecasts use each model's hourly summit temperature plus 6.5 °C per km for mid and base, so no extra data is requested. Past days use the daily mean at each elevation. A missing temperature counts as 28°F.
 
 ## Ten-day outlook
 
@@ -54,7 +65,7 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 - Station gain: depth at the day's end minus its start (local midnight, nearest reading within ±3 h), never below 0. Null if either end is missing. Computed when SNOTEL is fetched and stored with the conditions. Today's gain is stored apart with its date (`gainToday`), and the API drops it once that date is over or when the latest depth reading is over 6 h old (a 3 h refresh interval plus a reading up to 3 h old), because it would miss most of the day. Yesterday's gain is therefore missing from midnight until the next SNOTEL refresh, and the list uses the models for the previous 5 days.
 - Model estimate: Open-Meteo `daily=snowfall_sum`, `past_days=10`, each mountain's own timezone, per band and model. Its days start an hour early, since hourly snowfall is stamped at the hour's end. That doesn't matter for an estimate.
 - The list needs one number per period (`recent`), and the API picks its source. Previous 5 and 6-10 days: the station's gains if it is within 10 miles and has all five days, else the models' `agreed` at the summit. Last 24 h: the station's 24 h depth change, never below 0, if its reading is under 6 h old, else the models' last 24 hours from the stored forecast. The page says "measured" or "estimated".
-- A station that shows under 1" while every available model shows at least 4" doesn't count for that day or for the last 24 h, and the mountain page gives no measured total for those five days. On 2026-12-30 Palisades' station lost 10" during a storm that left 13-21" at its neighbors, probably from wind or a sensor fault.
+- A station that shows under 1" while every available model shows at least 6" doesn't count for that day or for the last 24 h, and the mountain page gives no measured total for those five days. On 2026-12-30 Palisades' station lost 10" during a storm that left 13-21" at its neighbors, probably from wind or a sensor fault.
 - The previous 5 days are whole days, so yesterday overlaps the last 24 h.
 - The list works out past dates once per timezone. Doing it per mountain used most of the CPU limit.
 

@@ -1,6 +1,7 @@
 import { BANDS, FORECAST_DAYS, MODELS, type Band, type ModelId, type Mountain } from '../../shared/types.ts';
 import type { HourlyByModel, StoredForecast } from './forecast-store.ts';
 import { localDays, type LocalDay } from './local-days.ts';
+import { snowInches } from './snow-depth.ts';
 
 export const MODEL_NAMES: Record<ModelId, string> = {
   gfs: 'gfs_seamless',
@@ -9,6 +10,7 @@ export const MODEL_NAMES: Record<ModelId, string> = {
 };
 
 const FT_PER_M = 3.28084;
+const F_PER_FT = 0.00357; // 6.5 °C per km
 
 type Hourly = Record<string, unknown>;
 
@@ -34,7 +36,7 @@ export async function fetchForecasts(mountains: Mountain[], now: number): Promis
   mountains.forEach((mountain, i) => {
     try {
       const [base, mid, summit] = snow.slice(i * BANDS.length).map((r) => r?.hourly);
-      forecasts.set(mountain.id, toStored({ base, mid, summit }, weather[i]?.hourly, days[i]!));
+      forecasts.set(mountain.id, toStored(mountain, { base, mid, summit }, weather[i]?.hourly, days[i]!));
     } catch (err) {
       console.error('bad forecast data', mountain.id, err);
     }
@@ -65,20 +67,38 @@ export async function getLocations(
   return results;
 }
 
-function toStored(snowByBand: Record<Band, Hourly | undefined>, weather: Hourly | undefined, days: LocalDay[]): StoredForecast {
+function toStored(
+  mountain: Mountain,
+  snowByBand: Record<Band, Hourly | undefined>,
+  weather: Hourly | undefined,
+  days: LocalDay[],
+): StoredForecast {
   const startHour = days[0]!.start;
   const hours = (days.at(-1)!.end - startHour) / 3600;
 
+  const read = reader(weather, startHour, hours);
+  const summitTempF = perModel((m) => read(`temperature_2m_${m}`, (c) => round(c * 1.8 + 32, 10)));
   const snow = (band: Band) => {
     // Snowfall is stamped at the end of the hour it fell in. The other values are readings at the stamp.
-    const read = reader(snowByBand[band], startHour + 3600, hours);
-    return perModel((m) => read(`snowfall_${m}`, (cm) => round(cm / 2.54, 1000)));
+    const readSnow = reader(snowByBand[band], startHour + 3600, hours);
+    const warmerF = (mountain.elevationFt.summit - mountain.elevationFt[band]) * F_PER_FT;
+    return perModel((name, model) => {
+      const cm = readSnow(`snowfall_${name}`, (value) => value);
+      return days.flatMap((day) => {
+        const first = (day.start - startHour) / 3600;
+        const dayCm = cm.slice(first, (day.end - startHour) / 3600);
+        const total = dayCm.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+        return dayCm.map((value, i) => {
+          const tempF = summitTempF[model][first + i] ?? null;
+          return value === null ? null : round(snowInches(mountain, value, tempF === null ? null : tempF + warmerF, total), 1000);
+        });
+      });
+    });
   };
-  const read = reader(weather, startHour, hours);
   const stored: StoredForecast = {
     startHour,
     snowIn: { base: snow('base'), mid: snow('mid'), summit: snow('summit') },
-    summitTempF: perModel((m) => read(`temperature_2m_${m}`, (c) => round(c * 1.8 + 32, 10))),
+    summitTempF,
     summitWindMph: perModel((m) => read(`wind_speed_10m_${m}`, (kmh) => round(kmh / 1.609344, 10))),
     freezingLevelFt: read(`freezing_level_height_${MODEL_NAMES.gfs}`, (m) => Math.round(m * FT_PER_M)),
   };
@@ -88,8 +108,8 @@ function toStored(snowByBand: Record<Band, Hourly | undefined>, weather: Hourly 
   return stored;
 }
 
-function perModel(make: (model: string) => (number | null)[]): HourlyByModel {
-  return { gfs: make(MODEL_NAMES.gfs), ecmwf: make(MODEL_NAMES.ecmwf), gem: make(MODEL_NAMES.gem) };
+function perModel(make: (name: string, model: ModelId) => (number | null)[]): HourlyByModel {
+  return { gfs: make(MODEL_NAMES.gfs, 'gfs'), ecmwf: make(MODEL_NAMES.ecmwf, 'ecmwf'), gem: make(MODEL_NAMES.gem, 'gem') };
 }
 
 /** Reads `hours` values stamped from `firstStamp` on. They are found by timestamp, so gaps upstream become nulls. */

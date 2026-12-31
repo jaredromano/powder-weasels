@@ -7,6 +7,10 @@ export function AboutNumbers() {
         two of them reach. The range runs from the lowest model to the highest.
       </p>
       <p>
+        Models forecast water, and we turn it into inches of snow. Cold snow is fluffier, so the same water makes more of
+        it, and big storms pack down. We based this on years of snowfall measured by hand near these mountains. Real storms still vary.
+      </p>
+      <p>
         Today counts from now, so it leaves out snow that already fell. That is under "Last 24 h" in the list and "Today so far" on this page.
       </p>
       <p>

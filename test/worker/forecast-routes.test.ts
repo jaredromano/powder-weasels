@@ -93,9 +93,9 @@ it("doesn't use a far station or an incomplete half for the total", async () => 
 
 it('distrusts a station that shows nothing on a day every model has real snow', async () => {
   // GEM has half the agreed amount.
-  await saveHistory([8, 0, 0, 0, 0, 7.8, 0, 0, 0, 0]);
+  await saveHistory([12, 0, 0, 0, 0, 11.8, 0, 0, 0, 0]);
   await saveConditions(NOW - HOUR, gains(Array(10).fill(0)));
-  expect(await groups()).toEqual([['models', 8, [8, 0, 0, 0, 0]], ['station', 0, [0, 0, 0, 0, 0]]]);
+  expect(await groups()).toEqual([['models', 12, [12, 0, 0, 0, 0]], ['station', 0, [0, 0, 0, 0, 0]]]);
   await replaceConditions(NOW - HOUR, gains([1, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
   expect((await groups())[0]).toEqual(['station', 1, [1, 0, 0, 0, 0]]);
 });

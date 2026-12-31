@@ -6,7 +6,7 @@ import worker from '../../src/worker/index.ts';
 import { runForecastRefresh, runSnowRefresh } from '../../src/worker/jobs/refresh.ts';
 import wranglerConfig from '../../wrangler.jsonc?raw';
 import snotelFixture from './fixtures/snotel.json';
-import { mountain, openMeteoHistory, openMeteoLocation, useCatalog, utc } from './forecast-helpers.ts';
+import { mountain, openMeteoHistory, openMeteoLocation, STORM_CM, useCatalog, utc } from './forecast-helpers.ts';
 
 useCatalog(['a', 'b', 'c', 'd'].map((id, i) => mountain(id, { lat: 40 + i, ...(id === 'd' && { snotel: null }) })));
 
@@ -21,7 +21,7 @@ const healthyForecast = (url: URL) =>
   Response.json(url.searchParams.get('latitude')!.split(',').map(() => openMeteoLocation(NOW)));
 
 const healthyHistory = (url: URL) =>
-  Response.json(url.searchParams.get('latitude')!.split(',').map(() => openMeteoHistory(['2026-12-28', '2026-12-29'], [2.54, 0])));
+  Response.json(url.searchParams.get('latitude')!.split(',').map(() => openMeteoHistory(['2026-12-28', '2026-12-29'], [STORM_CM, 0])));
 
 type Table = 'forecasts' | 'conditions' | 'snow_history';
 
@@ -147,12 +147,33 @@ it('stores past snowfall in inches, and its failure does not affect conditions',
   const [first] = await rows('snow_history');
   const stored = JSON.parse(first!.data!);
   expect(stored.dates).toEqual(['2026-12-28', '2026-12-29']);
-  expect(stored.snowIn.summit).toEqual({ gfs: [1, 0], ecmwf: [1, 0], gem: [1, 0] });
+  expect(stored.snowIn.summit).toEqual({ gfs: [6.75, 0], ecmwf: [6.75, 0], gem: [6.75, 0] });
 
   history = () => new Response('busy', { status: 429 });
   await runAll(runSnowRefresh, NOW + 180 * MIN);
   expect((await rows('snow_history'))[0]).toMatchObject({ fetched: NOW, attempted: NOW + 180 * MIN, data: first!.data });
   expect(await fetchedAt('conditions')).toMatchObject({ a: NOW + 180 * MIN });
+});
+
+it('works out past snow from its own elevation, model and day', async () => {
+  history = (url) =>
+    Response.json(
+      url.searchParams.get('latitude')!.split(',').map((_, i) => {
+        const location = openMeteoHistory(['2026-12-28', '2026-12-29'], [STORM_CM, 4 * STORM_CM], [0, -10, -10][i % 3]);
+        return { daily: { ...location.daily, temperature_2m_mean_gem_seamless: [0, 0] } };
+      }),
+    );
+  await runAll(runSnowRefresh, NOW);
+  const { snowIn } = JSON.parse((await rows('snow_history'))[0]!.data!);
+  expect(snowIn.summit.gfs).toEqual([6.75, 20.46]);
+  expect(snowIn.summit.gem).toEqual([4.65, 14.1]);
+  expect(snowIn.base.gfs).toEqual([4.65, 14.1]);
+});
+
+it('makes past snow heavier on warm days', async () => {
+  history = (url) => Response.json(url.searchParams.get('latitude')!.split(',').map(() => openMeteoHistory(['2026-12-28'], [STORM_CM], 0)));
+  await runAll(runSnowRefresh, NOW);
+  expect(JSON.parse((await rows('snow_history'))[0]!.data!).snowIn.summit.gfs).toEqual([4.65]);
 });
 
 it('clears conditions once a station goes quiet', async () => {

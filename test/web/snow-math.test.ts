@@ -13,8 +13,8 @@ it('gives no sum when a day is missing', () => {
 });
 
 it('distrusts a station only when it shows nothing and every model shows real snow', () => {
-  const storm = rangeFrom({ gfs: 4, ecmwf: 9, gem: 6 });
+  const storm = rangeFrom({ gfs: 6, ecmwf: 12, gem: 9 });
   expect([stationMissedSnow(0, storm), stationMissedSnow(-3, storm), stationMissedSnow(1, storm)]).toEqual([true, true, false]);
-  expect(stationMissedSnow(0, rangeFrom({ gfs: 3, ecmwf: 9, gem: 6 }))).toBe(false);
+  expect(stationMissedSnow(0, rangeFrom({ gfs: 5, ecmwf: 12, gem: 9 }))).toBe(false);
   expect(stationMissedSnow(0, null)).toBe(false);
 });

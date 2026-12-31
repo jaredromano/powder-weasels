@@ -16,7 +16,7 @@ export function sum(values: (number | null | undefined)[]): number | null {
 }
 
 // Wind or a faulty sensor can hide a whole storm.
-const MISSED_SNOW_IN = 4;
+const MISSED_SNOW_IN = 6;
 
 export const stationMissedSnow = (gainIn: number, models: SnowRange | null) =>
   gainIn < 1 && models !== null && models.agreed !== null && models.low! >= MISSED_SNOW_IN;

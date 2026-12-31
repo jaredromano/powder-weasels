@@ -10,6 +10,7 @@ import {
 } from '../../shared/types.ts';
 import { rangeFrom, stationMissedSnow, sum } from '../../shared/snow-math.ts';
 import { getLocations, MODEL_NAMES } from './open-meteo.ts';
+import { snowInches } from './snow-depth.ts';
 
 export const PAST_DAYS = 10;
 // Farther stations often sit in another valley, so they don't speak for the mountain in the list.
@@ -31,7 +32,7 @@ export type StationGains = Record<string, number>;
 export async function fetchHistory(mountains: Mountain[]): Promise<Map<string, StoredHistory>> {
   const locations = mountains.flatMap((mountain) => BANDS.map((band) => ({ mountain, band })));
   const results = await getLocations(locations, {
-    daily: 'snowfall_sum',
+    daily: 'snowfall_sum,temperature_2m_mean',
     past_days: String(PAST_DAYS),
     forecast_days: '1',
     timezone: locations.map((l) => l.mountain.timezone).join(),
@@ -44,7 +45,11 @@ export async function fetchHistory(mountains: Mountain[]): Promise<Map<string, S
       if (!Array.isArray(dates)) throw new Error('missing daily.time');
       histories.set(mountain.id, {
         dates,
-        snowIn: { base: perModel(base, dates.length), mid: perModel(mid, dates.length), summit: perModel(summit, dates.length) },
+        snowIn: {
+          base: perModel(mountain, base, dates.length),
+          mid: perModel(mountain, mid, dates.length),
+          summit: perModel(mountain, summit, dates.length),
+        },
       });
     } catch (err) {
       console.error('bad snow history', mountain.id, err);
@@ -53,14 +58,18 @@ export async function fetchHistory(mountains: Mountain[]): Promise<Map<string, S
   return histories;
 }
 
-function perModel(daily: Record<string, unknown> | undefined, days: number): DailyByModel {
-  const read = (model: ModelId) => {
-    const values = daily?.[`snowfall_sum_${MODEL_NAMES[model]}`];
-    return Array.from({ length: days }, (_, i) => {
-      const cm: unknown = Array.isArray(values) ? values[i] : null;
-      return typeof cm === 'number' ? Math.round((cm / 2.54) * 100) / 100 : null;
-    });
+function perModel(mountain: Mountain, daily: Record<string, unknown> | undefined, days: number): DailyByModel {
+  const at = (name: string, i: number) => {
+    const values = daily?.[name];
+    const value: unknown = Array.isArray(values) ? values[i] : null;
+    return typeof value === 'number' ? value : null;
   };
+  const read = (model: ModelId) =>
+    Array.from({ length: days }, (_, i) => {
+      const cm = at(`snowfall_sum_${MODEL_NAMES[model]}`, i);
+      const tempC = at(`temperature_2m_mean_${MODEL_NAMES[model]}`, i);
+      return cm === null ? null : Math.round(snowInches(mountain, cm, tempC === null ? null : tempC * 1.8 + 32, cm) * 100) / 100;
+    });
   return { gfs: read('gfs'), ecmwf: read('ecmwf'), gem: read('gem') };
 }
 

@@ -31,6 +31,10 @@ export function useCatalog(mountains: Mountain[]) {
 
 const API_MODEL: Record<ModelId, string> = { gfs: 'gfs_seamless', ecmwf: 'ecmwf_ifs025', gem: 'gem_seamless' };
 
+// Half an inch of water. At COLD_C, inland, it becomes 6.75" of snow.
+export const STORM_CM = 0.5 * 7 * 2.54;
+const COLD_C = -10;
+
 type Values = (time: number, model: ModelId) => number | null;
 
 /** One Open-Meteo location: 13 UTC days from two days ago, with the keys a real response has. */
@@ -41,7 +45,7 @@ export function openMeteoLocation(now: number, values: { snowCm?: Values; tempC?
   for (const model of MODELS) {
     const name = API_MODEL[model];
     hourly[`snowfall_${name}`] = time.map((t) => values.snowCm?.(t, model) ?? (values.snowCm ? null : 0));
-    hourly[`temperature_2m_${name}`] = time.map((t) => values.tempC?.(t, model) ?? (values.tempC ? null : 0));
+    hourly[`temperature_2m_${name}`] = time.map((t) => values.tempC?.(t, model) ?? (values.tempC ? null : COLD_C));
     hourly[`wind_speed_10m_${name}`] = time.map((t) => values.windKmh?.(t, model) ?? (values.windKmh ? null : 0));
     hourly[`freezing_level_height_${name}`] = time.map(() => (model === 'gfs' ? 1000 : null));
   }
@@ -52,8 +56,12 @@ export function openMeteoLocation(now: number, values: { snowCm?: Values; tempC?
 }
 
 /** One Open-Meteo location with daily snowfall, the same for every model. */
-export function openMeteoHistory(dates: string[], cm: (number | null)[]) {
-  return { daily: { time: dates, ...Object.fromEntries(MODELS.map((m) => [`snowfall_sum_${API_MODEL[m]}`, cm])) } };
+export function openMeteoHistory(dates: string[], cm: (number | null)[], tempC = COLD_C) {
+  const daily = MODELS.flatMap((m) => [
+    [`snowfall_sum_${API_MODEL[m]}`, cm],
+    [`temperature_2m_mean_${API_MODEL[m]}`, dates.map(() => tempC)],
+  ]);
+  return { daily: { time: dates, ...Object.fromEntries(daily) } };
 }
 
 /** A stored forecast with constant hourly values per model. */
