@@ -2,11 +2,11 @@ import { MOUNTAINS } from '../../shared/mountains.ts';
 import type { Env } from '../env.ts';
 import { LIST_VERSION, listMountains } from '../routes/forecast.ts';
 
-const PARTS = 4;
+const PARTS = 8;
 // Long enough for a few missed runs.
-const ROW_MAX_AGE = 10 * 60;
+const ROW_MAX_AGE = 20 * 60;
 
-/** Works out the mountain list ahead of visits, a quarter each minute, because all of it at once is over the CPU limit. */
+/** Works out the mountain list ahead of visits, an eighth each minute, because all of it at once is over the CPU limit. */
 export async function runList(env: Env, now: number): Promise<void> {
   const size = Math.ceil(MOUNTAINS.length / PARTS);
   const first = (Math.floor(now / 60) % PARTS) * size;

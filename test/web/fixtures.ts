@@ -70,6 +70,7 @@ export function mountain(id: string, name: string, region: string, overrides: Pa
     elevationFt: { base: 7760, mid: 9400, summit: 11000 },
     snotel: { triplet: '766:UT:SNTL', name: 'Snowbird', elevationFt: 9177, distanceMi: 1.6 },
     ikon: false,
+    epic: false,
     reportUrl: 'https://example.com/report',
     ...overrides,
   };

@@ -46,36 +46,35 @@ it('serves the same answer from saved rows as when it is worked out on request',
   const live = await visit(EVENING);
   expect(live.ready).toBe(false);
   expect(live.list.map((m) => m.mountain.id)).toEqual(IDS);
-  // Each run covers the next quarter: a and b, c and d, e, and none.
-  await run(EVENING, 4);
-  const saved = await visit(EVENING + 3 * MIN);
+  // One mountain a minute, then three runs with none left.
+  await run(EVENING, 8);
+  const saved = await visit(EVENING + 7 * MIN);
   expect(saved.ready).toBe(true);
   expect(saved.list.map((m) => m.mountain.id)).toEqual(IDS);
-  expect(saved.list.slice(0, 2)).toEqual(live.list.slice(0, 2));
-  expect(saved.list.slice(2, 4)).toEqual((await visitWithoutRows(EVENING + MIN)).slice(2, 4));
+  for (const i of IDS.keys()) expect(saved.list[i]).toEqual((await visitWithoutRows(EVENING + i * MIN))[i]);
 });
 
 it('never shows a day that is over', async () => {
-  await run(MIDNIGHT - 4 * MIN, 4);
+  await run(MIDNIGHT - 8 * MIN, 8);
   expect(await visit(MIDNIGHT - 1)).toMatchObject({ ready: true });
   const after = await visit(MIDNIGHT);
   // Only the one in Los Angeles is still in the 29th.
   expect(firstDays(after.list)).toBe('30,30,30,30,29');
   expect(after.ready).toBe(false);
-  await run(MIDNIGHT, 4);
-  const later = await visit(MIDNIGHT + 4 * MIN);
+  await run(MIDNIGHT, 8);
+  const later = await visit(MIDNIGHT + 8 * MIN);
   expect(later.ready).toBe(true);
   expect(firstDays(later.list)).toBe('30,30,30,30,29');
 });
 
 it('works out the rows itself when the job has stopped, or they are from another release', async () => {
-  await run(EVENING, 4);
-  expect((await visit(EVENING + 9 * MIN)).ready).toBe(true);
-  expect((await visit(EVENING + 14 * MIN)).ready).toBe(false);
+  await run(EVENING, 8);
+  expect((await visit(EVENING + 19 * MIN)).ready).toBe(true);
+  expect((await visit(EVENING + 28 * MIN)).ready).toBe(false);
 
-  await run(EVENING, 4);
+  await run(EVENING, 8);
   await env.DB.prepare("UPDATE list_rows SET version = version - 1, summary_json = '{}'").run();
-  const { list, ready } = await visit(EVENING + 4 * MIN);
+  const { list, ready } = await visit(EVENING + 8 * MIN);
   expect(ready).toBe(false);
   expect(list.map((m) => m.mountain.id)).toEqual(IDS);
 });

@@ -19,8 +19,8 @@
   ],
   "triggers": {
     // Kept as separate invocations so each gets its own free-plan CPU and subrequest budget.
-    // forecasts every 3 min; stations and past snowfall every 3 min from :01; list every minute; alerts every 10 min from :05; digest at :15/:45
-    "crons": ["*/3 * * * *", "1-59/3 * * * *", "* * * * *", "5,15,25,35,45,55 * * * *", "15,45 * * * *"]
+    // forecasts every 2 min; stations and past snowfall every 2 min from :01; list every minute; alerts every 10 min from :05; digest at :15/:45
+    "crons": ["*/2 * * * *", "1-59/2 * * * *", "* * * * *", "5,15,25,35,45,55 * * * *", "15,45 * * * *"]
   },
   "vars": {
     "GEMINI_MODEL": "gemini-flash-latest"

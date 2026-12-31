@@ -69,7 +69,7 @@ test('the list opens on the last 24 hours and every row pans together', async ({
   await expect(page.getByRole('button', { name: 'Later' })).toHaveAttribute('aria-disabled', 'true');
   const end = await scrolled(page);
   expect((await row(page, 'Vail').getByRole('link').boundingBox())!.x).toBeGreaterThanOrEqual(0);
-  await page.getByRole('switch', { name: 'Ikon Pass mountains only' }).click();
+  await page.getByText('Ikon', { exact: true }).click();
   expect(await scrolled(page)).toBe(end);
 
   await page.getByRole('button', { name: 'Earlier' }).click();
@@ -77,6 +77,21 @@ test('the list opens on the last 24 hours and every row pans together', async ({
   await page.getByRole('button', { name: 'Earlier' }).click();
   await expect(page.getByRole('button', { name: 'Earlier' })).toHaveAttribute('aria-disabled', 'true');
   expect(await scrolled(page)).toBe(0);
+});
+
+test('a phone without a narrow font still centers the last 24 hours', async ({ page }) => {
+  await page.addInitScript(() =>
+    addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = '.snow-rows * { font-family: monospace !important }';
+      document.head.append(style);
+    }),
+  );
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto('/');
+  const box = (await row(page, 'Vail').locator('.last-day').boundingBox())!;
+  expect(Math.abs(box.x + box.width / 2 - 375 / 2)).toBeLessThan(2);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
 test('all twenty days fit a tablet without panning', async ({ page }) => {
@@ -207,18 +222,41 @@ test('the sticky header never covers the focused mountain', async ({ page }) => 
   }
 });
 
-test('the Ikon filter hides other mountains and is remembered', async ({ page }) => {
+test('the pass filter hides other mountains and is remembered', async ({ page }) => {
   await page.goto('/');
   await expect(row(page, 'Vail')).toBeVisible();
-  await page.getByRole('switch', { name: 'Ikon Pass mountains only' }).click();
+  await page.getByText('Epic', { exact: true }).click();
+  await expect(row(page, 'Eldora')).toHaveCount(0);
+  await expect(page.locator('.snow-rows > li')).toHaveCount(44);
+  await page.getByText('Ikon', { exact: true }).click();
   await expect(row(page, 'Vail')).toHaveCount(0);
   await expect(page.locator('.snow-rows > li')).toHaveCount(24);
 
   await page.reload();
   await expect(row(page, 'Eldora')).toBeVisible();
   await expect(row(page, 'Vail')).toHaveCount(0);
-  await page.getByRole('switch', { name: 'Ikon Pass mountains only' }).click();
+  await page.getByText('All', { exact: true }).click();
   await expect(row(page, 'Vail')).toBeVisible();
+});
+
+test('the region filter works together with the pass filter', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto('/');
+  const rows = page.locator('.snow-rows > li');
+  const region = page.getByLabel('Region');
+  await page.getByText('Ikon', { exact: true }).click();
+  await region.selectOption('Colorado');
+  await expect(rows).toHaveCount(9);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.reload();
+  await expect(rows).toHaveCount(9);
+  await expect(region.locator('option:checked')).toHaveText('Colorado (9)');
+
+  await region.selectOption('Montana');
+  await page.getByText('Epic', { exact: true }).click();
+  await expect(page.getByText('No Epic Pass mountains in Montana.')).toBeVisible();
+  await page.getByRole('button', { name: 'Show all regions' }).click();
+  await expect(rows).toHaveCount(44);
 });
 
 test('joining needs the right invite code and lasts after a reload', async ({ page }) => {
@@ -579,12 +617,12 @@ test('favorites are picked with a star, shown alone and remembered', async ({ pa
   await row(page, 'Mammoth Mountain').getByRole('link').click();
   await star('Mammoth Mountain').click();
   await page.goBack();
-  expect(await names.count()).toBeGreaterThan(30);
+  expect(await names.count()).toBeGreaterThan(70);
 
-  await page.getByRole('switch', { name: 'Ikon Pass mountains only' }).click();
+  await page.getByText('Ikon', { exact: true }).click();
   await show('Favorites');
   await expect(names).toHaveCount(2);
-  await expect(page.getByRole('switch', { name: 'Ikon Pass mountains only' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Pass' })).toHaveCount(0);
   await page.reload();
   await expect(names).toHaveCount(2);
 

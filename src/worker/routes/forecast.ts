@@ -37,7 +37,7 @@ const CONDITIONS_MAX_AGE = 48 * 3600;
 const GAIN_MAX_AGE = 6 * 3600;
 
 /** Raise it when the list's shape changes, so rows saved by the previous release aren't served. */
-export const LIST_VERSION = 1;
+export const LIST_VERSION = 2;
 
 type Outlook = NonNullable<MountainSummary['outlook']>;
 

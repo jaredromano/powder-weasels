@@ -83,8 +83,8 @@ it('refreshes one mountain per run with few requests, the longest-waiting first'
 });
 
 it.each<[string, Table[]]>([
-  ['*/3 * * * *', ['forecasts']],
-  ['1-59/3 * * * *', ['conditions', 'snow_history']],
+  ['*/2 * * * *', ['forecasts']],
+  ['1-59/2 * * * *', ['conditions', 'snow_history']],
 ])('cron %s refreshes only %j', async (cron, tables) => {
   await worker.scheduled(createScheduledController({ cron, scheduledTime: NOW * 1000 }), env);
   const attempted = [];

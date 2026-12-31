@@ -2,9 +2,9 @@
 
 A private snow app for a group of friends. It installs from a link on Android and iPhone, with no app store.
 
-- Snowfall for each of the next ten days at the base, middle and summit of 38 mountains, from three weather models
+- Snowfall for each of the next ten days at the base, middle and summit of 74 mountains, from three weather models
 - Snowfall over the last 24 hours and the previous ten days, measured at snow stations or estimated by the models
-- Favorites, picked with a star, and a filter for Ikon Pass mountains
+- Favorites, picked with a star, and filters for the Ikon and Epic passes and for the state or province
 - Base depth from the nearest SNOTEL station
 - Storm alerts at the amount each person picks
 - An optional morning digest
@@ -38,8 +38,8 @@ npm run dev:api
 Open http://localhost:8787. There are no forecasts yet, because timed jobs don't run by themselves locally. Start them from a second PowerShell window. The first line loads forecasts and the second loads snow stations and past snowfall, one mountain at a time. Repeat both for more:
 
 ```powershell
-curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/3+*+*+*+*"
-curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=1-59/3+*+*+*+*"
+curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/2+*+*+*+*"
+curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=1-59/2+*+*+*+*"
 curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=5,15,25,35,45,55+*+*+*+*"
 curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=15,45+*+*+*+*"
 ```
@@ -59,7 +59,7 @@ To work on the web app with live reload, keep `npm run dev:api` running, run `np
 
 ## Add a mountain
 
-Add it to `src/shared/mountains.ts`, run the verify script, then deploy. It loads within a few refreshes. The refresh jobs can keep about 50 mountains current.
+Add it to `src/shared/mountains.ts`, run the verify script, then deploy. It loads within a few refreshes. The refresh jobs can keep about 90 mountains current.
 
 ## Data
 

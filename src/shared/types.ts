@@ -27,6 +27,7 @@ export interface Mountain {
   /** Nearest representative SNOTEL station, or null where there is none. */
   snotel: { triplet: string; name: string; elevationFt: number; distanceMi: number } | null;
   ikon: boolean; // on any Ikon Pass tier
+  epic: boolean;
   /** Resort's own snow report page, for lift status and official totals. */
   reportUrl: string;
 }

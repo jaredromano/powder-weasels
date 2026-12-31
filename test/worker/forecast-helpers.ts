@@ -16,6 +16,7 @@ export function mountain(id: string, extra: Partial<Mountain> = {}): Mountain {
     elevationFt: { base: 8000, mid: 9500, summit: 11000 },
     snotel: { triplet: '766:UT:SNTL', name: 'Snowbird', elevationFt: 9177, distanceMi: 1.6 },
     ikon: false,
+    epic: false,
     reportUrl: 'https://example.test/',
     ...extra,
   };

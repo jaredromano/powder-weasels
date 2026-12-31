@@ -80,7 +80,7 @@ Secrets take effect right away. You don't need to deploy again.
 
 ### 5. Check it
 
-Timed jobs can take up to 15 minutes to start after the first deploy. Then one mountain loads every 3 minutes, so the full list takes about two hours. To count the mountains with a forecast:
+Timed jobs can take up to 15 minutes to start after the first deploy. Then one mountain loads every 2 minutes, so the full list takes about two and a half hours. To count the mountains with a forecast:
 
 ```powershell
 npx wrangler d1 execute DB --remote --command "SELECT COUNT(*) AS loaded FROM forecasts WHERE data_json IS NOT NULL"
@@ -90,8 +90,8 @@ To see each run, open the [Cloudflare dashboard](https://dash.cloudflare.com), g
 
 | Schedule | Job |
 |---|---|
-| `*/3 * * * *` | Loads forecasts |
-| `1-59/3 * * * *` | Loads snow stations and past snowfall |
+| `*/2 * * * *` | Loads forecasts |
+| `1-59/2 * * * *` | Loads snow stations and past snowfall |
 | `* * * * *` | Prepares the mountain list |
 | `5,15,25,35,45,55 * * * *` | Sends storm alerts |
 | `15,45 * * * *` | Sends the morning digest |
@@ -162,10 +162,10 @@ Database changes go live a moment before the code, so they must also work with t
 gh secret set CLOUDFLARE_API_TOKEN --repo OWNER/powder-weasels
 ```
 
-3. Save your account ID, which `npx wrangler whoami` shows. It isn't secret:
+3. Save your account ID, which `npx wrangler whoami` shows. As a secret it stays out of the run logs, which anyone can read if the repo is public:
 
 ```powershell
-gh variable set CLOUDFLARE_ACCOUNT_ID --repo OWNER/powder-weasels
+gh secret set CLOUDFLARE_ACCOUNT_ID --repo OWNER/powder-weasels
 ```
 
 The app's own secrets, such as the invite code, stay in Cloudflare. Deploying doesn't change them.
@@ -194,7 +194,7 @@ Look in the dashboard a day after the first deploy and again when a storm sets o
 Processor time is the one most likely to matter. If runs fail with "exceeded CPU":
 
 - For the alert or digest job, lower `MAX_SENDS_PER_RUN` in `src/worker/lib/push.ts` from 8, but not below 5, or members with 5 devices get nothing. This helps the digest less, because part of its time goes to preparing the texts.
-- For the list job, raise `PARTS` in `src/worker/jobs/list.ts` from 4 to 5. The list can then be a minute older.
+- For the list job, raise `PARTS` in `src/worker/jobs/list.ts` from 8 to 10. The list can then be two minutes older.
 
 Then deploy again. Cloudflare's paid Workers plan also raises the limit.
 

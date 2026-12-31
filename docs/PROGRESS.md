@@ -18,7 +18,8 @@ Status: `todo`, `doing`, `built` (tests pass), `reviewed` (independent review do
 | 11 | Timeline with ten past days and the last 24 h, skier wording | `ListPage`, `components/timeline`, `lib/snow-history`, clients | reviewed |
 | 12 | Favorites; past days by elevation | `lib/favorites`, `ListPage`, `detail/DayTables` | reviewed |
 | 13 | List prepared every minute, one mountain per refresh | `jobs/list`, `jobs/refresh`, `routes/forecast`, `0003_list_rows` | reviewed |
-| 14 | Deploy automatically on a push to `main` | `.github/workflows/deploy.yml`, `docs/DEPLOY.md` | needs the Cloudflare token |
+| 14 | Deploy automatically on a push to `main` | `.github/workflows/deploy.yml`, `docs/DEPLOY.md` | reviewed |
+| 15 | 36 more Epic Pass mountains, pass and region filters, refresh every 2 min | `mountains.ts`, `lib/filters`, `ListPage`, `jobs/` | tested |
 
 ## Needs you
 
@@ -29,7 +30,7 @@ Status: `todo`, `doing`, `built` (tests pass), `reviewed` (independent review do
 
 - https://powder-weasels.roma-apps.workers.dev, on the free plan, with its D1 database, five timed jobs and secrets.
 - Joining and a test notification worked on a real phone.
-- The first forecast runs used 11-22 ms of CPU, over the 10 ms limit, but all finished. Requests are smaller since the timeline change; measure again after deploying it.
+- The first forecast runs used 11-22 ms of CPU, over the 10 ms limit, but all finished. After the list job (2026-12-31, 38 mountains): list 2 ms median and 20 max, forecasts 8 and 16, snow 8 and 16, list job 7 and 16. Nothing failed. Measure again with 74.
 
 ## Verified on 2026-12-29
 
@@ -66,7 +67,7 @@ Known limits:
 
 - Elevation changes only rain or snow and snow density, so favored summits can get more than shown.
 - Several snow stations are a poor match: Whitefish's is 19 mi away, Buttermilk's 17 mi, Snowbasin's 14 mi, Aspen Mountain's 12 mi, and Sun Valley's sits near the base.
-- Mammoth, Stowe and Whistler have no snow station.
+- Mammoth, Canada and everything east of Colorado have no snow station, so past snow there is an estimate.
 - From a mountain's midnight until its next refresh, up to about 3 h, day 10 and the days 6-10 total have no data. Its previous 5 days come from the models, because yesterday's station gain isn't in yet.
 - Day 10 often rests on two models, because GEM can end before that day is over. The range then says "2 models".
 - Bars in the list share one square-root scale: twice the height means four times the snow.
@@ -75,7 +76,9 @@ Known limits:
 - Until a mountain's first refresh after the timeline update, up to about 3 h, its last 24 h and previous 6-10 days can be blank, and a faulty station's 0" isn't caught.
 - In the first hour after midnight on the day after clocks go forward, the last 24 h can have no estimate.
 - An app left open across an update keeps its old code. If the forecast path changed, it shows "Couldn't refresh" until it is reopened.
-- The Ikon list is for 2026-27 and needs a check each season.
+- The Ikon and Epic lists are for 2026-27 and need a check each season. Epic's partners in Europe and Japan are left out.
+- British Columbia and Alberta stopped changing their clocks, so days there can start an hour off until Cloudflare's timezone data catches up.
+- For the first visit after midnight the list is partly worked out on request, which takes more CPU with 74 mountains.
 - One person on two devices counts as two members.
 - Members rejoin as a new person after 400 days, because the sign-in isn't renewed.
 - A display name can't be changed in the app, though the API supports it.

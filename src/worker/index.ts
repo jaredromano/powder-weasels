@@ -20,8 +20,8 @@ app.onError((err, c) => {
 });
 
 const JOBS: Record<string, (env: Env, now: number) => Promise<void>> = {
-  '*/3 * * * *': runForecastRefresh,
-  '1-59/3 * * * *': runSnowRefresh,
+  '*/2 * * * *': runForecastRefresh,
+  '1-59/2 * * * *': runSnowRefresh,
   '* * * * *': runList,
   '5,15,25,35,45,55 * * * *': runAlerts,
   '15,45 * * * *': runDigest,

@@ -58,11 +58,11 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 - The previous 5 days are whole days, so yesterday overlaps the last 24 h.
 - The list works out past dates once per timezone. Doing it per mountain used most of the CPU limit.
 
-## Refresh jobs (every 3 min each)
+## Refresh jobs (every 2 min each)
 
-- `runForecastRefresh` (`*/3 * * * *`) loads forecasts. `runSnowRefresh` (`1-59/3 * * * *`) loads station conditions and past snowfall. They are separate cron triggers so each gets its own 10 ms of CPU. The app uses all 5 of the free plan's triggers.
+- `runForecastRefresh` (`*/2 * * * *`) loads forecasts. `runSnowRefresh` (`1-59/2 * * * *`) loads station conditions and past snowfall. They are separate cron triggers so each gets its own 10 ms of CPU. The app uses all 5 of the free plan's triggers.
 - Forecasts, conditions and past snowfall are separate queues, each with its own table, so one failure doesn't hold up the others.
-- Each queue takes the mountain with the oldest `last_attempt_at` whose data is over 3 h old. Three per run went over the CPU limit. A forecast run makes two Open-Meteo requests; a snow run makes one, plus two to SNOTEL. That keeps up with 60 mountains.
+- Each queue takes the mountain with the oldest `last_attempt_at` whose data is over 3 h old. Three per run went over the CPU limit. A forecast run makes two Open-Meteo requests; a snow run makes one, plus two to SNOTEL. That keeps up with 90 mountains.
 - Set `last_attempt_at` before fetching, so a bad mountain or a killed run can't block the queue. A failed fetch keeps the previous data. Retry a failed mountain no sooner than 30 min.
 - A station with no reading in 24 h has its conditions cleared. The API hides conditions older than 48 h.
 - Workers share outbound IPs, so Open-Meteo may answer 429 because of other tenants. Treat it as a normal failure and log it.
@@ -71,8 +71,8 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 
 ## List job (every minute)
 
-- `runList` works out a quarter of the mountain list each minute and saves each mountain's finished JSON in `list_rows`. `GET /v2/mountains` only joins those texts, because working out the whole list on request went over the CPU limit.
-- A row expires at the mountain's next midnight, or after 10 min if the job stops. The route works out missing rows itself with the same code, so the list is right on the first visit after a deploy and just after midnight.
+- `runList` works out an eighth of the mountain list each minute and saves each mountain's finished JSON in `list_rows`. `GET /v2/mountains` only joins those texts, because working out the whole list on request went over the CPU limit.
+- A row expires at the mountain's next midnight, or after 20 min if the job stops. The route works out missing rows itself with the same code, so the list is right on the first visit after a deploy and just after midnight.
 - Rows carry `LIST_VERSION`. Raise it when the list's shape changes, so rows from the previous release aren't served.
 
 ## Alerts job (every 10 min from :05)
@@ -156,12 +156,12 @@ The mountain page's route sends `Cache-Control: public, max-age=300`. The list s
 | 2026-12-29 | Saving an unchanged alert keeps its state | Otherwise saving again would repeat the alert |
 | 2026-12-29 | End-to-end tests build into `.wrangler/e2e` with their own database and made-up forecasts | They can't touch local data or live services, and results don't change with the weather |
 | 2026-12-29 | Show station gains and model estimates side by side for past days | On real days they differed both ways: Snowbird gained 8" where models said 1-4", and Palisades gained 8" where models said 9-12" |
-| 2026-12-29 | Ikon flag lives in the mountain catalog | The list changes once a year; check it each season |
+| 2026-12-29 | Ikon and Epic flags live in the mountain catalog | The lists change once a year; check them each season |
 | 2026-12-29 | Mt. Baker uses Marten Ridge, not the slightly closer Wells Creek | Wells Creek's depth stayed flat while its snow water rose about 3" |
 | 2026-12-29 | Daily outlook with a 3/5/10-day control instead of 24/48/72 h | The old control only changed the headline and order, so it looked broken |
 | 2026-12-29 | Two cron triggers for refreshing | Ten days of forecast plus stations in one run would go over the CPU limit |
 | 2026-12-30 | One pannable timeline instead of the 3/5/10-day control | Friends want recent and coming snow side by side, as on OpenSnow |
 | 2026-12-30 | "Base depth" for the station's depth | It is the term skiers use. The mountain page names the station, since it isn't the resort's own number |
-| 2026-12-30 | Favorites are saved on the device, apart from follows | They need no invite code. A follow means "alert me"; a favorite means "show me". In Favorites the Ikon filter doesn't apply, and an unstarred mountain stays until the view changes, so a wrong tap is easy to undo |
+| 2026-12-30 | Favorites are saved on the device, apart from follows | They need no invite code. A follow means "alert me"; a favorite means "show me". In Favorites the pass and region filters don't apply, and an unstarred mountain stays until the view changes, so a wrong tap is easy to undo |
 | 2026-12-30 | Past days show base, mid and summit instead of a range | A range on snow that already fell confused people. The station's reading stays, because the list uses it |
 | 2026-12-30 | The list is worked out by a job, not on request | On the live site it took 12 ms of CPU, up to 22. Joining saved text takes a fraction |
