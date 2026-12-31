@@ -31,7 +31,7 @@ export function rangeText(range: SnowRange | null): RangeText {
 
   if (range.agreed === null) {
     const only = inches(totals[0]!);
-    return { amount: '–', spread: `1 model: ${only}`, spoken: `only one model has data, ${only}` };
+    return { amount: '–', spread: `1 source: ${only}`, spoken: `only one source has data, ${only}` };
   }
 
   const amount = inches(range.agreed);
@@ -40,18 +40,18 @@ export function rangeText(range: SnowRange | null): RangeText {
   const spread = `${low.replace('″', '')}–${high}`;
   if (totals.length === 2) {
     return low === high
-      ? { amount, spread: '2 models agree', spoken: `${amount}, both available models agree` }
-      : { amount, spread: `2 models: ${spread}`, spoken: `${amount}, two models range from ${low} to ${high}` };
+      ? { amount, spread: '2 sources agree', spoken: `${amount}, both available sources agree` }
+      : { amount, spread: `2 sources: ${spread}`, spoken: `${amount}, two sources range from ${low} to ${high}` };
   }
-  if (low === high) return { amount, spread: 'All agree', spoken: `${amount}, all models agree` };
-  return { amount, spread, spoken: `${amount}, models range from ${low} to ${high}` };
+  if (low === high) return { amount, spread: 'All agree', spoken: `${amount}, all forecasts agree` };
+  return { amount, spread, spoken: `${amount}, forecasts range from ${low} to ${high}` };
 }
 
 export function modelsSentence(range: SnowRange): string {
   const count = modelTotals(range).length;
-  if (count === 0) return 'No model has complete data for this period.';
-  if (range.agreed === null) return 'Only one model has complete data, so there is nothing to check it against.';
-  const who = count === 3 ? 'All three models' : 'The two available models';
+  if (count === 0) return 'No forecast covers this whole period.';
+  if (range.agreed === null) return 'Only one forecast covers this period, so there is nothing to check it against.';
+  const who = ['', '', 'The two available forecasts', 'All three forecasts', 'All four forecasts'][count];
   const low = inches(range.low!);
   const high = inches(range.high!);
   return low === high ? `${who} agree.` : `${who} fall between ${low} and ${high}.`;

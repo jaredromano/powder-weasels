@@ -124,6 +124,5 @@ function decide(follow: FollowRow, amount: number | null, now: number): 'send' |
 }
 
 function alertBody(range: SnowRange, follow: FollowRow): string {
-  const models = inchRange(range.low!, range.high!);
-  return `${Math.round(range.agreed!)}" ${BAND_TEXT[follow.band]} in the next ${follow.window_hours} h (models: ${models})`;
+  return `${Math.round(range.agreed!)}" ${BAND_TEXT[follow.band]} in the next ${follow.window_hours} h (range ${inchRange(range.low!, range.high!)})`;
 }

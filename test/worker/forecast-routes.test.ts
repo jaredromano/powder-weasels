@@ -100,6 +100,18 @@ it('distrusts a station that shows nothing on a day every model has real snow', 
   expect((await groups())[0]).toEqual(['station', 1, [1, 0, 0, 0, 0]]);
 });
 
+it('counts the Weather Service only for the next 5 days, so no day beats its total', async () => {
+  const data = storedForecast(MIDNIGHT - 24 * HOUR, 264, { gfs: 0.5, ecmwf: 0.125, gem: 0 });
+  data.snowIn.summit.nws = Array<number>(200).fill(0.25);
+  await saveForecast(data);
+  const { outlook, recent, todaySoFar } = await detail();
+  expect(outlook!.days.map((d) => d.snow.byModel.nws)).toEqual([3, 6, 6, 6, 6, ...Array(5).fill(undefined)]);
+  expect(totals(outlook!.totals)).toEqual([27, 15]);
+  expect(recent.last24h).toEqual({ amountIn: 3, source: 'models' });
+  expect(todaySoFar.estimate!.summit).toMatchObject({ byModel: { gfs: 6, ecmwf: 1.5, gem: 0 }, agreed: 1.5 });
+  expect((await listed()).outlook).toEqual(outlook);
+});
+
 it('takes the last 24 hours from a near station with a recent reading, else from the models', async () => {
   const last24h = async () => (await listed()).recent.last24h;
   await saveForecast(storedForecast(MIDNIGHT - 24 * HOUR, 264, { gfs: 0.25, ecmwf: 0.125, gem: 0.5 }));

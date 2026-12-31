@@ -6,6 +6,8 @@ export type Band = (typeof BANDS)[number];
 
 export const MODELS = ['gfs', 'ecmwf', 'gem'] as const;
 export type ModelId = (typeof MODELS)[number];
+/** The National Weather Service forecast counts like a model but covers only some places and days. */
+export type SourceId = ModelId | 'nws';
 
 export const WINDOWS = [24, 48, 72] as const;
 export type WindowHours = (typeof WINDOWS)[number];
@@ -32,12 +34,12 @@ export interface Mountain {
   reportUrl: string;
 }
 
-/** Snowfall over one period, by model. A model with missing hours in the period is null. */
+/** Snowfall over one period, by source. A model with missing hours in the period is null, and `nws` is left out. */
 export interface SnowRange {
-  byModel: Record<ModelId, number | null>;
+  byModel: Record<ModelId, number | null> & { nws?: number };
   low: number | null;
   high: number | null;
-  /** The amount at least two models reach: the second-highest total. Null with fewer than two models. */
+  /** The amount at least two sources reach: the second-highest total. Null with fewer than two. */
   agreed: number | null;
 }
 

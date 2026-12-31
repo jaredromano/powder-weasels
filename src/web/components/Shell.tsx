@@ -35,8 +35,8 @@ export function Shell() {
       <footer className="credits">
         <p>
           <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (
-          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), converted to US units and combined across
-          models. Snow station data: <a href="https://nwcc-apps.sc.egov.usda.gov/">USDA NRCS SNOTEL</a>.
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), converted to US units and combined
+          with the <a href="https://www.weather.gov/">National Weather Service</a> forecast. Snow station data: <a href="https://nwcc-apps.sc.egov.usda.gov/">USDA NRCS SNOTEL</a>.
         </p>
       </footer>
       <ScrollRestoration />

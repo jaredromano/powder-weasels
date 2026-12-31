@@ -29,10 +29,22 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 - Request from local midnight yesterday, for the last 24 hours, to the end of the tenth local day (`start_hour`, `end_hour`). Snowfall is asked for at every band and weather only at the summit, in two requests, because parsing one big answer used too much CPU. `forecast_days=10` would count UTC days and lose part of today. Match values by timestamp, so gaps upstream become nulls.
 - Convert to inches, °F, mph and feet on ingest, snowfall as described under "Snow depth". Round only for display.
 - A model's total for a period is null if any hour in it is missing. A partial total reads as a small storm. Prorate a partial hour at either end.
-- `agreed` = second-highest model total = the amount at least two models reach. Null with fewer than two models.
+- `agreed` = second-highest total = the amount at least two sources reach. Null with fewer than two.
 - `days` always has ten entries once there is a forecast. A day the stored data no longer covers has null ranges, never 0.
 - Jobs and the list route let SQLite extract only the series they need. The alerts job loads `startHour` and `snowIn`.
 - The elevation adjustment only corrects temperature (rain/snow split and snow ratio). It doesn't add orographic snowfall. The UI says so in an "About these numbers" note.
+
+## National Weather Service
+
+- A fourth source of snowfall for US mountains, from `api.weather.gov`: `/points/{lat},{lon}` gives the address of the grid forecast, whose `snowfallAmount` holds mm of snow per period, usually 6 h. The address is looked up each time, because offices redraw their grids. Periods are spread evenly over their hours.
+- It counts like a model in `low`, `high` and `agreed` for the next 5 days and the 24-72 h windows, if its forecast reaches at least 132 h ahead. Most offices go out 7 days. Those of 18 mountains (Northeast, Pennsylvania, Michigan, one in Ohio) stop at 3, and there it is left out entirely: otherwise one day could show more than the 5-day total, and the 72 h amount would change during the day as its fixed end came closer.
+- For days 6-10, the last 24 h and "today so far", only the models count (`modelsOnly`), for the same reason. Without it, `byModel.nws` is missing and everything works as with three models.
+- With four sources, `agreed` is still the second-highest, so adding this one can only raise it or leave it. On 2026-12-31 it raised the 5-day total by 0-17% at the snowiest mountains. The models alone came out low (see "Snow depth").
+- The forecast is for one grid cell of about 2.5 km, with its own elevation. Elevations more than 1,500 ft below it leave it out (the base at 26 of the 49 mountains where it counts, no mid or summit), because rain can fall there while it snows above.
+- Its forecasters start from the same models, so it isn't independent. Its amounts are already inches of snow, so `snowInches` doesn't apply.
+- The answer is about 200 KB, but parsing it takes under 1 ms of CPU in Node. If a request fails twice, the previous forecast is kept while it still reaches 132 h ahead (about a day and a half). Otherwise a short outage would make a storm seem to shrink and then alert people again.
+- `byModel.nws` was added without a new API version. An app left open from the release before counts four sources as two in one sentence until it reloads.
+- The service wants a User-Agent. Ours is generic and has no contact address.
 
 ## Snow depth
 
@@ -48,7 +60,7 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 ## Ten-day outlook
 
 - Forecast days are the mountain's local calendar days: today plus the next nine. **Today counts from now**, so the forecast never includes snow that already fell. "Today so far" (models from the stored forecast, station gain since midnight) sits above the past ten days on the mountain page instead, so no hours get lost. It isn't part of `recent.groups`.
-- GEM runs at 00 and 12 UTC and reaches 240 h. Depending on the run, it ends partway through day 10. Day 10 and days 6-10 then rest on GFS and ECMWF, and `agreed` is the lower of the two. The range then says "2 models", and the bar has no "all" layer, because two models would otherwise look more certain than three.
+- GEM runs at 00 and 12 UTC and reaches 240 h. Depending on the run, it ends partway through day 10. Day 10 and days 6-10 then rest on GFS and ECMWF, and `agreed` is the lower of the two. The range then says "2 sources", and the bar has no "all" layer, because two models would otherwise look more certain than three.
 - Between local midnight and the next refresh (normally within about 3 h), the stored forecast ends before the new day 10. Day 10 and days 6-10 are null until then. A missing group total reads "No total", since most of its days still have amounts.
 - Group totals (days 1-5, 6-10) are per-model totals ranked like any other period, not sums of the daily `agreed` amounts: models often agree on a storm but not its day. The daily amounts may therefore not add up to the total, and "About these numbers" says so.
 - There is no single 10-day total. Whenever GEM ends early, it would drop GEM for all ten days and could come out below the 5-day total.
@@ -73,7 +85,7 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 
 - `runForecastRefresh` (`*/2 * * * *`) loads forecasts. `runSnowRefresh` (`1-59/2 * * * *`) loads station conditions and past snowfall. They are separate cron triggers so each gets its own 10 ms of CPU. The app uses all 5 of the free plan's triggers.
 - Forecasts, conditions and past snowfall are separate queues, each with its own table, so one failure doesn't hold up the others.
-- Each queue takes the mountain with the oldest `last_attempt_at` whose data is over 3 h old. Three per run went over the CPU limit. A forecast run makes two Open-Meteo requests; a snow run makes one, plus two to SNOTEL. That keeps up with 90 mountains.
+- Each queue takes the mountain with the oldest `last_attempt_at` whose data is over 3 h old. Three per run went over the CPU limit. A forecast run makes two Open-Meteo requests and, in the US, two to the Weather Service; a snow run makes one, plus two to SNOTEL. That keeps up with 90 mountains.
 - Set `last_attempt_at` before fetching, so a bad mountain or a killed run can't block the queue. A failed fetch keeps the previous data. Retry a failed mountain no sooner than 30 min.
 - A station with no reading in 24 h has its conditions cleared. The API hides conditions older than 48 h.
 - Workers share outbound IPs, so Open-Meteo may answer 429 because of other tenants. Treat it as a normal failure and log it.
@@ -94,7 +106,7 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 - State row exists: send an update when amount >= 1.5x `last_amount_in` and at least 12 h have passed. Delete the row when amount < 0.7x threshold, or once `window_hours` have passed since `last_sent_at`.
 - Null amount: change nothing.
 - Write state only after at least one device returned `sent`. At most 8 sends per run, counted per device, because encryption uses up the CPU limit; the rest wait for the next run, so 50 alerts take about an hour. The cap can't go below 5, the most devices a member can have. Sends go out in groups of 6 with state saved after each group, so a run cut off by the CPU limit repeats at most one group. Each run starts at a random point, so devices that always fail can't starve others.
-- Tag `storm-<mountainId>`, URL `/m/<mountainId>`. Body names the agreed amount, band, window and range, e.g. `10" at the summit in the next 48 h (models: 6-14")`.
+- Tag `storm-<mountainId>`, URL `/m/<mountainId>`. Body names the agreed amount, band, window and range, e.g. `10" at the summit in the next 48 h (range 6-14")`.
 
 ## Digest job (:15 and :45)
 

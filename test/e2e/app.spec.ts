@@ -20,7 +20,7 @@ test('anyone can browse forecasts without joining', async ({ page }) => {
 
   await page.goto('/');
   await expect(page.locator('.row-link').first()).toHaveText('Snowbird');
-  await expect(row(page, 'Snowbird')).toContainText('Next 5 days: 12″, models range from 6″ to 24″.');
+  await expect(row(page, 'Snowbird')).toContainText('Next 5 days: 12″, forecasts range from 6″ to 24″.');
   await expect(row(page, 'Snowbird')).toContainText('64″ base depth');
   await expect(row(page, 'Snowbird')).toContainText('Previous 5 days: 9″ measured.');
   await expect(row(page, 'Snowbird')).toContainText('Previous 6–10 days: 0″ measured.');
@@ -34,7 +34,7 @@ test('anyone can browse forecasts without joining', async ({ page }) => {
   await expect(page.getByText('12″ at the summit in the next 5 days')).toBeVisible();
   const outlook = page.getByRole('region', { name: 'Next 10 days' });
   await expect(outlook.getByRole('button')).toHaveCount(10);
-  await expect(outlook.getByRole('button').nth(1)).toHaveAccessibleName(/: 6″, models range from 3″ to 12″$/);
+  await expect(outlook.getByRole('button').nth(1)).toHaveAccessibleName(/: 6″, forecasts range from 3″ to 12″$/);
   await outlook.getByText('Base', { exact: true }).click();
   await expect(page.getByText('12″ at the base in the next 5 days')).toBeVisible();
   const past = page.getByRole('region', { name: 'Past 10 days' });
@@ -147,10 +147,25 @@ test('tapping the days opens the mountain', async ({ page }) => {
   }
 });
 
+test('the Weather Service forecast is listed where it applies', async ({ page }) => {
+  await page.goto('/m/snowbird');
+  const outlook = page.getByRole('region', { name: 'Next 10 days' });
+  const service = outlook.locator('figcaption li', { hasText: 'NWS (US)' });
+  await outlook.locator('button.day').nth(1).click();
+  await expect(service).toContainText('5″');
+  await outlook.locator('button.day').nth(8).click();
+  await expect(service).toContainText('–');
+  await page.getByText('Every forecast, every day').click();
+  await expect(page.getByRole('columnheader', { name: 'NWS' })).toBeVisible();
+
+  await page.goto('/m/whistler-blackcomb');
+  await expect(outlook.locator('figcaption li')).toHaveCount(3);
+});
+
 test('how far the models agree is said about the next 5 days', async ({ page }) => {
   await page.goto('/m/alta');
   await expect(page.locator('.lead-detail')).toHaveText(
-    /^All three models agree\. Days 6 to 10 show 12″, but that is less certain\.$/,
+    /^All three forecasts agree\. Days 6 to 10 show 12″, but that is less certain\.$/,
   );
 });
 
@@ -174,7 +189,7 @@ test('the mountain page fits a phone with text at twice its size', async ({ page
   await page.setViewportSize({ width: 188, height: 406 });
   await page.goto('/m/snowbird');
   await expect(page.getByRole('region', { name: 'Next 10 days' })).toBeVisible();
-  await page.getByText('Every model, every day').click();
+  await page.getByText('Every forecast, every day').click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   for (const heading of await page.locator('.outlook-half p').all()) {
     expect(await heading.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);

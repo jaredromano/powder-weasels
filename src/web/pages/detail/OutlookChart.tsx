@@ -1,12 +1,12 @@
 import { type CSSProperties, useState } from 'react';
-import { type Band, type DayForecast, type GroupTotals, MODELS } from '../../../shared/types.ts';
+import { type Band, type DayForecast, type GroupTotals } from '../../../shared/types.ts';
 import { DayColumn, GroupTotal } from '../../components/snow.tsx';
 import { dayName, inches, localDate, rangeText } from '../../lib/format.ts';
-import { MODEL_NAMES } from '../../lib/models.ts';
+import { MODEL_NAMES, sourcesFor } from '../../lib/models.ts';
 import { GROUP_NAMES, HALVES } from '../../lib/outlook.ts';
 import { linearHeight, scaleMax, stakeTicks } from '../../lib/scale.ts';
 
-/** Snow per day, read against a snow stake. Tap, hover or focus a day to see each model below it. */
+/** Snow per day, read against a snow stake. Tap, hover or focus a day to see each forecast below it. */
 export function OutlookChart({
   days,
   totals,
@@ -68,11 +68,11 @@ export function OutlookChart({
           {day.date === today && ', the rest of today'}
         </b>
         <ul>
-          {MODELS.map((m) => {
+          {sourcesFor(days, band).map((m) => {
             const value = day.snow[band].byModel[m];
             return (
               <li key={m}>
-                <b>{value === null ? 'No data' : inches(value)}</b>
+                <b>{value === undefined ? '–' : value === null ? 'No data' : inches(value)}</b>
                 {MODEL_NAMES[m]}
               </li>
             );

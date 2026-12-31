@@ -62,6 +62,7 @@ it('loads only the hours ahead for the digest, with the same totals', async () =
   const data = storedForecast(START, 240);
   data.snowIn.summit.gfs = data.snowIn.summit.gfs.map((_, i) => i / 10);
   data.snowIn.summit.ecmwf[80] = null;
+  data.snowIn.summit.nws = Array<number>(150).fill(0.5);
   data.summitTempF.gfs = data.summitTempF.gfs.map((_, i) => i);
   await env.DB.prepare('INSERT INTO forecasts VALUES (?, 100, 0, ?)').bind('digest', JSON.stringify(data)).run();
 
@@ -71,6 +72,7 @@ it('loads only the hours ahead for the digest, with the same totals', async () =
   expect(startHour).toBe(START + 10 * HOUR);
   expect(snowIn.gfs).toHaveLength(73);
   expect(rangeOf(snowIn, startHour, now, now + 72 * HOUR)).toEqual(nextWindow(data, 'summit', now, 72));
+  expect(nextWindow(data, 'summit', now, 72).byModel.nws).toBe(36);
   expect(tempF.gfs).toEqual(Array.from({ length: 24 }, (_, i) => 10 + i));
   expect(windMph.ecmwf).toEqual(Array(24).fill(40));
 

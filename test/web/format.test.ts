@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { age, dayName, inches, isStale, localDate, modelsSentence, rangeText, signedInches } from '../../src/web/lib/format.ts';
+import { rangeFrom } from '../../src/shared/snow-math.ts';
 import { range } from './fixtures.ts';
 
 const now = Date.parse('2026-12-30T05:30:00Z');
@@ -19,7 +20,7 @@ describe('rangeText', () => {
     expect(rangeText(range(10, 6, 14))).toEqual({
       amount: '10″',
       spread: '6–14″',
-      spoken: '10″, models range from 6″ to 14″',
+      spoken: '10″, forecasts range from 6″ to 14″',
     });
   });
 
@@ -30,13 +31,13 @@ describe('rangeText', () => {
   it('says when only two models are left', () => {
     expect(rangeText(range(61, 29, null))).toEqual({
       amount: '29″',
-      spread: '2 models: 29–61″',
-      spoken: '29″, two models range from 29″ to 61″',
+      spread: '2 sources: 29–61″',
+      spoken: '29″, two sources range from 29″ to 61″',
     });
     expect(rangeText(range(8, 8.2, null))).toEqual({
       amount: '8″',
-      spread: '2 models agree',
-      spoken: '8″, both available models agree',
+      spread: '2 sources agree',
+      spoken: '8″, both available sources agree',
     });
   });
 
@@ -46,15 +47,16 @@ describe('rangeText', () => {
   });
 
   it('has no headline amount with a single model', () => {
-    expect(rangeText(range(null, 5, null))).toMatchObject({ amount: '–', spread: '1 model: 5″' });
+    expect(rangeText(range(null, 5, null))).toMatchObject({ amount: '–', spread: '1 source: 5″' });
   });
 });
 
 it('describes how many models back the range', () => {
-  expect(modelsSentence(range(10, 6, 14))).toBe('All three models fall between 6″ and 14″.');
-  expect(modelsSentence(range(8, 8.2, null))).toBe('The two available models agree.');
-  expect(modelsSentence(range(8, null, null))).toMatch(/^Only one model/);
-  expect(modelsSentence(range(null, null, null))).toMatch(/^No model/);
+  expect(modelsSentence(range(10, 6, 14))).toBe('All three forecasts fall between 6″ and 14″.');
+  expect(modelsSentence(rangeFrom({ gfs: 10, ecmwf: 6, gem: 14, nws: 11 }))).toBe('All four forecasts fall between 6″ and 14″.');
+  expect(modelsSentence(range(8, 8.2, null))).toBe('The two available forecasts agree.');
+  expect(modelsSentence(range(8, null, null))).toMatch(/^Only one forecast/);
+  expect(modelsSentence(range(null, null, null))).toMatch(/^No forecast/);
 });
 
 it('words ages', () => {

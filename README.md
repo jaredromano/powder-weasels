@@ -2,7 +2,7 @@
 
 A private snow app for a group of friends. It installs from a link on Android and iPhone, with no app store.
 
-- Snowfall for each of the next ten days at the base, middle and summit of 74 mountains, from three weather models
+- Snowfall for each of the next ten days at the base, middle and summit of 74 mountains, from three weather models and, in most of the US, the National Weather Service
 - Snowfall over the last 24 hours and the previous ten days, measured at snow stations or estimated by the models
 - Favorites, picked with a star, and filters for the Ikon and Epic passes and for the state or province
 - Base depth from the nearest SNOTEL station

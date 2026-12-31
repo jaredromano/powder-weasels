@@ -59,7 +59,7 @@ it('sends a template digest once per local date', async () => {
       endpoint: endpointFor('sam'),
       payload: {
         title: 'Snowbird: 10" in the next 72 h',
-        body: 'Snowbird: 10" at the summit in the next 72 h (models: 6-14").',
+        body: 'Snowbird: 10" at the summit in the next 72 h (range 6-14").',
         url: '/',
         tag: 'digest',
       },
@@ -71,7 +71,7 @@ it('sends a template digest once per local date', async () => {
   const tomorrow = SIX_AM + 24 * HOUR;
   await setForecast('snowbird', tomorrow, { gfs: 0, ecmwf: 0, gem: 0 });
   const [push] = await run(tomorrow);
-  expect(push!.payload).toMatchObject({ title: 'Snow digest', body: 'Snowbird: Little or no snow in the next 72 h (models: 0").' });
+  expect(push!.payload).toMatchObject({ title: 'Snow digest', body: 'Snowbird: Little or no snow in the next 72 h (range 0").' });
 });
 
 it('sends until 09:59 and not after', async () => {
@@ -115,7 +115,7 @@ it('lists followed mountains snowiest first', async () => {
   const [push] = await run(SIX_AM);
   expect(push!.payload.title).toBe('Alta: 18" in the next 72 h');
   expect(push!.payload.body.split('\n').map((line) => line.split(':')[0])).toEqual(['Alta', 'Snowbird', 'Brighton']);
-  expect(push!.payload.body).toContain('Brighton: Not enough model data for the next 72 h.');
+  expect(push!.payload.body).toContain('Brighton: Not enough forecast data for the next 72 h.');
 });
 
 it('asks Gemini once per mountain and forecast and shares the text', async () => {
@@ -155,7 +155,7 @@ it('writes new text when the forecast changed between two members\' mornings', a
   const [toLee] = await run(SIX_AM + 3 * HOUR);
   expect(toLee!.payload).toMatchObject({
     title: 'Snowbird: 8" in the next 72 h',
-    body: 'Snowbird: 8" at the summit in the next 72 h (models: 7-9").',
+    body: 'Snowbird: 8" at the summit in the next 72 h (range 7-9").',
   });
 });
 
@@ -196,7 +196,7 @@ it.each<[string, () => Response | Promise<Response>]>([
   await samFollowsSnowbird();
   gemini = response;
   const [push] = await run(SIX_AM, geminiEnv);
-  expect(push!.payload.body).toBe('Snowbird: 10" at the summit in the next 72 h (models: 6-14").');
+  expect(push!.payload.body).toBe('Snowbird: 10" at the summit in the next 72 h (range 6-14").');
   expect(await stored()).toMatchObject([{ mountain_id: 'snowbird', source: 'template' }]);
 });
 
@@ -208,7 +208,7 @@ it('keeps valid entries next to an invalid one, as single-line text', async () =
   const [push] = await run(SIX_AM, geminiEnv);
   expect(push!.payload.body.split('\n')).toEqual([
     'Snowbird: Deep day.',
-    'Alta: 5" at the summit in the next 72 h (models: 5").',
+    'Alta: 5" at the summit in the next 72 h (range 5").',
     'Summaries are AI-written.',
   ]);
 });

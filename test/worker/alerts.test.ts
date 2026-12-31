@@ -54,7 +54,7 @@ describe('one follow of 6" in 48 h', () => {
       endpoint: endpointFor('sam'),
       payload: {
         title: 'Snow alert: Snowbird',
-        body: '6" at the summit in the next 48 h (models: 3-10")',
+        body: '6" at the summit in the next 48 h (range 3-10")',
         url: '/m/snowbird',
         tag: 'storm-snowbird',
       },

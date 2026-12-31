@@ -1,6 +1,8 @@
 import type { Mountain } from '../../shared/types.ts';
 import { MOUNTAINS } from '../../shared/mountains.ts';
 import type { Env } from '../env.ts';
+import { loadSnowForecasts } from '../lib/forecast-store.ts';
+import { addNwsSnow, fetchNwsSnow, keepNwsSnow } from '../lib/nws.ts';
 import { fetchForecasts } from '../lib/open-meteo.ts';
 import { fetchConditions } from '../lib/snotel.ts';
 import { fetchHistory } from '../lib/snow-history.ts';
@@ -13,7 +15,22 @@ const RETRY_AFTER = 30 * 60;
 type Table = 'forecasts' | 'conditions' | 'snow_history';
 
 export async function runForecastRefresh(env: Env, now: number): Promise<void> {
-  await refresh(env, now, 'forecasts', MOUNTAINS, (due) => fetchForecasts(due, now));
+  await refresh(env, now, 'forecasts', MOUNTAINS, async (due) => {
+    const [forecasts, nws] = await Promise.all([fetchForecasts(due, now), Promise.allSettled(due.map(fetchNwsSnow))]);
+    for (const [i, mountain] of due.entries()) {
+      const forecast = forecasts.get(mountain.id);
+      const result = nws[i]!;
+      if (!forecast) continue;
+      if (result.status === 'fulfilled') {
+        if (result.value) addNwsSnow(forecast, mountain, result.value, now);
+        continue;
+      }
+      console.error('no NWS forecast', mountain.id, result.reason);
+      const [previous] = await loadSnowForecasts(env, [mountain.id]);
+      if (previous) keepNwsSnow(forecast, previous.data, now);
+    }
+    return forecasts;
+  });
 }
 
 export async function runSnowRefresh(env: Env, now: number): Promise<void> {

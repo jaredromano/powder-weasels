@@ -16,12 +16,23 @@ const upstream = vi.fn<typeof fetch>();
 let openMeteo: (url: URL) => Response;
 let history: (url: URL) => Response;
 let snotel: () => Response;
+let nws: (url: URL) => Response;
 
 const healthyForecast = (url: URL) =>
   Response.json(url.searchParams.get('latitude')!.split(',').map(() => openMeteoLocation(NOW)));
 
 const healthyHistory = (url: URL) =>
   Response.json(url.searchParams.get('latitude')!.split(',').map(() => openMeteoHistory(['2026-12-28', '2026-12-29'], [STORM_CM, 0])));
+
+const healthyNws = (url: URL) =>
+  Response.json({
+    properties: url.pathname.startsWith('/points/')
+      ? { forecastGridData: 'https://api.weather.gov/gridpoints/SLC/1,2' }
+      : {
+          elevation: { unitCode: 'wmoUnit:m', value: 3000 },
+          snowfallAmount: { uom: 'wmoUnit:mm', values: [{ validTime: '2026-12-29T18:00:00+00:00/P7D', value: 168 * 25.4 }] },
+        },
+  });
 
 type Table = 'forecasts' | 'conditions' | 'snow_history';
 
@@ -30,8 +41,10 @@ beforeEach(async () => {
   history = healthyHistory;
   openMeteo = healthyForecast;
   snotel = () => Response.json(snotelFixture);
+  nws = healthyNws;
   upstream.mockImplementation(async (input) => {
     const url = new URL(String(input));
+    if (url.hostname === 'api.weather.gov') return nws(url);
     return url.hostname !== 'api.open-meteo.com' ? snotel() : url.searchParams.has('daily') ? history(url) : openMeteo(url);
   });
   vi.stubGlobal('fetch', upstream);
@@ -58,10 +71,10 @@ const fetchedAt = async (table: Table = 'forecasts') =>
 
 it('refreshes one mountain per run with few requests, the longest-waiting first', async () => {
   await runForecastRefresh(env, NOW);
-  expect(upstream).toHaveBeenCalledTimes(2);
+  expect(upstream).toHaveBeenCalledTimes(4);
   expect(await fetchedAt()).toEqual({ a: NOW });
   await runSnowRefresh(env, NOW);
-  expect(upstream).toHaveBeenCalledTimes(5);
+  expect(upstream).toHaveBeenCalledTimes(7);
   expect(await fetchedAt('snow_history')).toEqual({ a: NOW });
   expect(await fetchedAt('conditions')).toEqual({ a: NOW });
   expect(JSON.parse((await rows('conditions'))[0]!.data!)).toMatchObject({ depthIn: 30 });
@@ -73,11 +86,11 @@ it('refreshes one mountain per run with few requests, the longest-waiting first'
   expect(await fetchedAt()).toEqual({ a: NOW, b: NOW + 3 * MIN, c: NOW + 6 * MIN, d: NOW + 9 * MIN });
   // d has no station, so its run skipped SNOTEL.
   expect(await fetchedAt('conditions')).toEqual({ a: NOW, b: NOW + 3 * MIN, c: NOW + 6 * MIN });
-  expect(upstream).toHaveBeenCalledTimes(18);
+  expect(upstream).toHaveBeenCalledTimes(26);
 
   await runForecastRefresh(env, NOW + 12 * MIN);
   await runSnowRefresh(env, NOW + 12 * MIN);
-  expect(upstream).toHaveBeenCalledTimes(18);
+  expect(upstream).toHaveBeenCalledTimes(26);
   await runForecastRefresh(env, NOW + 180 * MIN);
   expect(await fetchedAt()).toMatchObject({ a: NOW + 180 * MIN, b: NOW + 3 * MIN });
 });
@@ -168,6 +181,17 @@ it('works out past snow from its own elevation, model and day', async () => {
   expect(snowIn.summit.gfs).toEqual([6.75, 20.46]);
   expect(snowIn.summit.gem).toEqual([4.65, 14.1]);
   expect(snowIn.base.gfs).toEqual([4.65, 14.1]);
+});
+
+it('stores the Weather Service forecast, and keeps it when the service fails', async () => {
+  const stored = async () => JSON.parse((await rows('forecasts'))[0]!.data!).snowIn.summit;
+  await runForecastRefresh(env, NOW);
+  const { nws: first } = await stored();
+  expect(first.at(-1)).toBe(1);
+  nws = () => new Response('busy', { status: 500 });
+  await runAll(runForecastRefresh, NOW + 180 * MIN);
+  expect(await fetchedAt()).toMatchObject({ a: NOW + 180 * MIN });
+  expect((await stored()).nws).toEqual(first);
 });
 
 it('makes past snow heavier on warm days', async () => {

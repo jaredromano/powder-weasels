@@ -6,13 +6,12 @@ import {
   type DayForecast,
   type GroupTotals,
   type ModelId,
-  MODELS,
   type Mountain,
   type PastDay,
   type SnowRange,
 } from '../../../shared/types.ts';
 import { dayName, feet, inches, localDate } from '../../lib/format.ts';
-import { MODEL_NAMES } from '../../lib/models.ts';
+import { shortName, sourcesFor } from '../../lib/models.ts';
 import { BAND_NAMES, GROUP_NAMES, HALVES, PAST_NAMES } from '../../lib/outlook.ts';
 
 const Missing = () => <span className="missing">No data</span>;
@@ -157,17 +156,18 @@ export function ModelTable({
   timezone: string;
 }) {
   const today = localDate(timezone);
+  const sources = sourcesFor(days, band);
   const cells = (range: SnowRange) =>
-    MODELS.map((m) => {
+    sources.map((m) => {
       const value = range.byModel[m];
-      return value === null ? null : inches(value);
+      return value === undefined ? '–' : value === null ? null : inches(value);
     });
   return (
     <details>
-      <summary>Every model, every day</summary>
+      <summary>Every forecast, every day</summary>
       <DayTable
         caption={`Snow at the ${BAND_NAMES[band]}`}
-        heads={MODELS.map((m) => MODEL_NAMES[m])}
+        heads={sources.map(shortName)}
         groups={HALVES.map(({ group, from, to }) => ({
           title: { name: GROUP_NAMES[group], cells: cells(totals[group]) },
           rows: days.slice(from, to).map((d) => ({ name: dayName(d.date, today, 'dated'), cells: cells(d.snow[band]) })),

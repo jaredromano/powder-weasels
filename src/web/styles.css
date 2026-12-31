@@ -1353,6 +1353,10 @@ details .days {
   vertical-align: bottom;
 }
 
+details .days thead th {
+  overflow-wrap: break-word;
+}
+
 .days tbody th {
   font-weight: 600;
 }

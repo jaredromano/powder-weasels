@@ -3,7 +3,7 @@ import { age, rangeText } from '../lib/format.ts';
 import type { BarHeight } from '../lib/scale.ts';
 import { Notice } from './ui.tsx';
 
-/** Snow piled up: solid where every model reaches, lighter where two do, faint where one does. */
+/** Snow piled up: solid where every forecast reaches, lighter where two do, faint where one does. */
 function Pile({ range, height }: { range: SnowRange; height: BarHeight }) {
   const layers = [
     ['one', range.high],
@@ -84,7 +84,7 @@ export function PileKey({ title = 'Forecast by', past = false }: { title?: strin
         <i className="key-two" /> two
       </span>
       <span>
-        <i className="key-one" /> one model
+        <i className="key-one" /> one source
       </span>
     </p>
   );

@@ -167,8 +167,8 @@ function digestFacts(mountain: Mountain, data: SummitForecast, now: number): Dig
 }
 
 function templateText({ agreed, low, high }: SnowRange): string {
-  if (agreed === null || low === null || high === null) return 'Not enough model data for the next 72 h.';
-  const range = `models: ${inchRange(low, high)}`;
+  if (agreed === null || low === null || high === null) return 'Not enough forecast data for the next 72 h.';
+  const range = `range ${inchRange(low, high)}`;
   if (Math.round(agreed) === 0) return `Little or no snow in the next 72 h (${range}).`;
   return `${Math.round(agreed)}" at the summit in the next 72 h (${range}).`;
 }

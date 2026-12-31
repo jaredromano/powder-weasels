@@ -4,6 +4,7 @@ import { rangeFrom, stationMissedSnow, sum } from '../../src/shared/snow-math.ts
 it('agrees on what at least two models reach', () => {
   expect(rangeFrom({ gfs: 1, ecmwf: 5, gem: 3 })).toMatchObject({ low: 1, agreed: 3, high: 5 });
   expect(rangeFrom({ gfs: 1, ecmwf: null, gem: 3 }).agreed).toBe(1);
+  expect(rangeFrom({ gfs: 1, ecmwf: 5, gem: 3, nws: 4 })).toMatchObject({ low: 1, agreed: 4, high: 5 });
   expect(rangeFrom({ gfs: null, ecmwf: null, gem: 3 }).agreed).toBeNull();
 });
 

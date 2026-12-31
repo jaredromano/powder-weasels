@@ -135,7 +135,7 @@ function AlertEditor({
         />
         <p className="hint">
           {thresholdIn !== null && alertOutlook(nextByBand?.[band][windowHours], thresholdIn)} You get an alert when at
-          least two models reach your amount, between 6 am and 10 pm.
+          least two forecasts reach your amount, between 6 am and 10 pm.
         </p>
         <ActionError error={error} />
         <div className="actions">

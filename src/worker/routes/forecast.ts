@@ -20,10 +20,11 @@ import { stationMissedSnow } from '../../shared/snow-math.ts';
 import type { AppEnv, Env } from '../env.ts';
 import {
   type HourlyByModel,
+  type HourlySnow,
   loadForecast,
+  modelsOnly,
   nextWindow,
   rangeOf,
-  snowRange,
   type StoredForecast,
 } from '../lib/forecast-store.ts';
 import { fail } from '../lib/http.ts';
@@ -108,7 +109,7 @@ export async function listMountains(
   return mountains.map((mountain) => {
     const { pastDates, days } = calendars.get(mountain.timezone)!;
     const row = forecastRows.get(mountain.id);
-    const snow = row && (JSON.parse(row.summit) as HourlyByModel);
+    const snow = row && (JSON.parse(row.summit) as HourlySnow);
     return {
       summary: summary(
         mountain,
@@ -168,7 +169,7 @@ forecastRoutes.get('/v2/mountains/:id', async (c) => {
     days: data && outlooks ? dayForecasts(data, days, outlooks) : [],
     todaySoFar: {
       date: today.date,
-      estimate: data ? perBand((band) => snowRange(data, band, today.start, now)) : null,
+      estimate: data ? perBand((band) => rangeOf(modelsOnly(data.snowIn[band]), data.startHour, today.start, now)) : null,
       stationGainIn: hasGainToday ? conditions.gainToday!.gainIn : null,
     },
     pastDays: toPastDays(pastDates, history, conditions?.gainsIn),
@@ -194,17 +195,17 @@ function perBand<T>(value: (band: Band) => T) {
 }
 
 /** Today counts from now. Days the forecast doesn't cover are null. */
-function toOutlook(snow: HourlyByModel, startHour: number, days: LocalDay[], now: number): Outlook {
+function toOutlook(snow: HourlySnow, startHour: number, days: LocalDay[], now: number): Outlook {
   const range = (first: number, last: number) =>
-    rangeOf(snow, startHour, first === 1 ? now : days[first - 1]!.start, days[last - 1]!.end);
+    rangeOf(last > 5 ? modelsOnly(snow) : snow, startHour, first === 1 ? now : days[first - 1]!.start, days[last - 1]!.end);
   return {
     days: days.map(({ date }, i) => ({ date, snow: range(i + 1, i + 1) })),
     totals: { days1to5: range(1, 5), days6to10: range(6, 10) },
   };
 }
 
-const last24h = (snow: HourlyByModel, startHour: number, now: number) =>
-  rangeOf(snow, startHour, now - 24 * 3600, now);
+const last24h = (snow: HourlySnow, startHour: number, now: number) =>
+  rangeOf(modelsOnly(snow), startHour, now - 24 * 3600, now);
 
 function summary(
   mountain: Mountain,

@@ -54,9 +54,10 @@ function seedSql(): string {
         : m.id === SNOWY_LATER
           ? byModel((perHour) => during(days[7]!.start, days[8]!.end, perHour))
           : { gfs: every(0), ecmwf: every(0), gem: every(0) };
+    const nws = during(hourNow, hourNow + 48 * 3600, 0.2).slice(0, (hourNow - startHour) / 3600 + 150);
     const data = {
       startHour,
-      snowIn: Object.fromEntries(BANDS.map((band) => [band, snow])),
+      snowIn: Object.fromEntries(BANDS.map((band) => [band, m.id === SNOWY && band !== 'base' ? { ...snow, nws } : snow])),
       summitTempF: { gfs: every(18), ecmwf: every(20), gem: every(22) },
       summitWindMph: { gfs: every(15), ecmwf: every(20), gem: every(25) },
       freezingLevelFt: every(4000),

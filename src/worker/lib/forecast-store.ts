@@ -1,11 +1,11 @@
 import { rangeFrom } from '../../shared/snow-math.ts';
-import { MODELS, type Band, type ModelId, type SnowRange, type WindowHours } from '../../shared/types.ts';
+import { MODELS, type Band, type ModelId, type SnowRange, type SourceId, type WindowHours } from '../../shared/types.ts';
 import type { Env } from '../env.ts';
 
 /** Hourly arrays share one index: entry i covers the hour starting at startHour + i * 3600. */
 export interface StoredForecast {
   startHour: number; // unix seconds
-  snowIn: Record<Band, Record<ModelId, (number | null)[]>>;
+  snowIn: Record<Band, HourlySnow>;
   summitTempF: Record<ModelId, (number | null)[]>;
   summitWindMph: Record<ModelId, (number | null)[]>;
   freezingLevelFt: (number | null)[]; // GFS
@@ -30,7 +30,7 @@ export async function loadForecast(env: Env, mountainId: string): Promise<Loaded
 
 export interface SummitForecast {
   startHour: number;
-  snowIn: HourlyByModel;
+  snowIn: HourlySnow;
   tempF: HourlyByModel;
   windMph: HourlyByModel;
 }
@@ -42,8 +42,8 @@ export async function loadSnowForecasts(env: Env, mountainIds: string[]): Promis
 /** What the digest covers: 72 hours of snow, which can touch 73, and 24 hours of weather. */
 export async function loadSummitForecasts(env: Env, mountainIds: string[], now: number): Promise<Loaded<SummitForecast>[]> {
   const skipped = `max(0, (${now} - (data_json ->> '$.startHour')) / 3600)`;
-  const next = (hours: number, path: string) => {
-    const byModel = MODELS.map(
+  const next = (hours: number, path: string, sources: readonly SourceId[] = MODELS) => {
+    const byModel = sources.map(
       (m) => `'${m}', json((SELECT json_group_array(value) FROM json_each(data_json, '${path}.${m}')
         WHERE key >= ${skipped} AND key < ${skipped} + ${hours}))`,
     );
@@ -53,7 +53,7 @@ export async function loadSummitForecasts(env: Env, mountainIds: string[], now: 
     env,
     mountainIds,
     `json_object('startHour', (data_json ->> '$.startHour') + ${skipped} * 3600,
-       'snowIn', ${next(73, '$.snowIn.summit')}, 'tempF', ${next(24, '$.summitTempF')}, 'windMph', ${next(24, '$.summitWindMph')})`,
+       'snowIn', ${next(73, '$.snowIn.summit', [...MODELS, 'nws'])}, 'tempF', ${next(24, '$.summitTempF')}, 'windMph', ${next(24, '$.summitWindMph')})`,
   );
 }
 
@@ -72,6 +72,8 @@ async function loadParts<T>(env: Env, mountainIds: string[], partsSql: string): 
 }
 
 export type HourlyByModel = Record<ModelId, (number | null)[]>;
+/** `nws` ends with its last forecast hour, and is missing where it doesn't count. */
+export type HourlySnow = HourlyByModel & { nws?: (number | null)[] };
 
 /** Total of the hours overlapping [from, to), prorating partial hours. Null if any of them is missing. */
 function total(values: (number | null)[], startHour: number, from: number, to: number): number | null {
@@ -90,10 +92,17 @@ function total(values: (number | null)[], startHour: number, from: number, to: n
   return Math.round(sum * 1000) / 1000;
 }
 
-export function rangeOf(snow: HourlyByModel, startHour: number, from: number, to: number): SnowRange {
+export function rangeOf(snow: HourlySnow, startHour: number, from: number, to: number): SnowRange {
   const byModel = {} as SnowRange['byModel'];
   for (const model of MODELS) byModel[model] = total(snow[model], startHour, from, to);
+  const nws = snow.nws && total(snow.nws, startHour, from, to);
+  if (nws != null) byModel.nws = nws;
   return rangeFrom(byModel);
+}
+
+/** For periods the Weather Service doesn't cover to the end, or only by chance: the past and days 6-10. */
+export function modelsOnly({ gfs, ecmwf, gem }: HourlySnow): HourlyByModel {
+  return { gfs, ecmwf, gem };
 }
 
 export function snowRange(data: SnowForecast, band: Band, from: number, to: number): SnowRange {

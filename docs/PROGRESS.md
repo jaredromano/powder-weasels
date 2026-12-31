@@ -22,7 +22,8 @@ Status: `todo`, `doing`, `built` (tests pass), `reviewed` (independent review do
 | 15 | 36 more Epic Pass mountains, pass and region filters, refresh every 2 min | `mountains.ts`, `lib/filters`, `ListPage`, `jobs/` | live |
 | 16 | Weasel icon, no list headline, taps on bars open the mountain | `icon.svg`, `make-icons.mjs`, `Shell`, `ListPage` | live |
 | 17 | Remove members, change your name, live-site check | `routes/admin`, `MembersPage`, `SettingsPage`, `check-live` | live |
-| 18 | Snow depth from temperature and daily water instead of a flat 7:1 | `snow-depth.ts`, `open-meteo.ts`, `snow-history.ts`, `0005_snow_depth_scale.sql` | tested |
+| 18 | Snow depth from temperature and daily water instead of a flat 7:1 | `snow-depth.ts`, `open-meteo.ts`, `snow-history.ts`, `0005_snow_depth_scale.sql` | live |
+| 19 | National Weather Service as a fourth source | `lib/nws.ts`, `forecast-store.ts`, `refresh.ts`, outlook and daily tables | tested |
 
 ## Needs you
 
@@ -68,12 +69,12 @@ Not tested yet:
 Known limits:
 
 - Snow amounts are still too high near Mt. Hood and on high Northeast summits, and were near Winter Park in 2025-26. Big storms are often too low because the models miss water. Numbers are in `docs/DESIGN.md`, "Snow depth".
-- For about 3 h after the snow depth change goes live, the list mixes old and new amounts.
+- In the Northeast, Pennsylvania, Michigan and part of Ohio the Weather Service looks only 3 days ahead, so amounts there rest on the models alone, as in Canada.
 - Elevation changes only rain or snow and snow density, so favored summits can get more than shown.
 - Several snow stations are a poor match: Whitefish's is 19 mi away, Buttermilk's 17 mi, Snowbasin's 14 mi, Aspen Mountain's 12 mi, and Sun Valley's sits near the base.
 - Mammoth, Canada and everything east of Colorado have no snow station, so past snow there is an estimate.
 - From a mountain's midnight until its next refresh, up to about 3 h, day 10 and the days 6-10 total have no data. Its previous 5 days come from the models, because yesterday's station gain isn't in yet.
-- Day 10 often rests on two models, because GEM can end before that day is over. The range then says "2 models".
+- Day 10 often rests on two models, because GEM can end before that day is over. The range then says "2 sources".
 - Bars in the list share one square-root scale: twice the height means four times the snow.
 - Past snowfall is approximate: station gains miss snow that settled the same day, and models miss some mountain snow. Totals can differ by 2-3 times.
 - Snow depth can lag about three readings after a real jump of more than 10" in one reading, because such jumps are treated as sensor errors. An error lasting longer than that still shows.
