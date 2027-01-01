@@ -23,10 +23,12 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 
 ## Forecast rules
 
-- Source: Open-Meteo `/v1/forecast`, models `gfs_seamless`, `ecmwf_ifs025`, `gem_seamless`, 10 days, hourly `snowfall` (cm), `temperature_2m`, `wind_speed_10m`, `freezing_level_height` (m, GFS only; null for the others). Multiple comma-separated locations plus a matching `elevation` list return an array in request order. A single location returns an object.
+- Source: Open-Meteo `/v1/forecast`, models `gfs_seamless`, `ecmwf_ifs025`, `gem_seamless`, 10 days, hourly `snowfall` (cm), `temperature_2m`, `wind_gusts_10m`, `wind_speed_<level>hPa`, `freezing_level_height` (m, GFS only; null for the others). Multiple comma-separated locations plus a matching `elevation` list return an array in request order. A single location returns an object.
 - Hourly snowfall is the sum of the **preceding** hour: a value stamped 06:00 fell 05:00-06:00. Store entry i as the hour starting at `startHour + i*3600`.
 - Request `timeformat=unixtime` and `timezone=GMT`, so hours are plain UTC. Group into days using the mountain's IANA timezone (DST days have 23 or 25 hours).
-- Request from local midnight yesterday, for the last 24 hours, to the end of the tenth local day (`start_hour`, `end_hour`). Snowfall is asked for at every band and weather only at the summit, in two requests, because parsing one big answer used too much CPU. `forecast_days=10` would count UTC days and lose part of today. Match values by timestamp, so gaps upstream become nulls.
+- Request from local midnight yesterday, for the last 24 hours, to the end of the tenth local day (`start_hour`, `end_hour`). `forecast_days=10` would count UTC days and lose part of today. Match values by timestamp, so gaps upstream become nulls.
+- Ask for the summit only. Given three elevations, Open-Meteo often answers from two or three grid squares, so base, mid and summit showed different storms. The lower elevations use the summit's snow, warmed by 6.5 °C per km and turned to rain between 32 and 35.6°F (`snowShare`). Against snow measured by hand near 16 resort bases in winter 2025-26 (1,264" in all), this gave 1,129" and the three separate elevations 938", with the same daily error. The summit's square is a better choice than `cell_selection=nearest`: in December-March 2025-26 it gave 69% of the water measured at 34 stations within 10 miles, the nearest square 66% and the base's square 61%.
+- Gusts: the stronger of the model's own and, for summits above 5,000 ft, its wind at the height of the summit, between the 850, 700 and 600 hPa levels. Against the Weather Service's daily top gust at 67 US mountains over three days, the middle model came to 92% above 5,000 ft. Wind at 10 m, used before, came to 25%. On the windiest days it is still about a quarter too low
 - Convert to inches, °F, mph and feet on ingest, snowfall as described under "Snow depth". Round only for display.
 - A model's total for a period is null if any hour in it is missing. A partial total reads as a small storm. Prorate a partial hour at either end.
 - `agreed` = second-highest total = the amount at least two sources reach. Null with fewer than two.
@@ -42,7 +44,7 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 - With four sources, `agreed` is still the second-highest, so adding this one can only raise it or leave it. On 2026-12-31 it raised the 5-day total by 0-17% at the snowiest mountains. The models alone came out low (see "Snow depth").
 - The forecast is for one grid cell of about 2.5 km, with its own elevation. Elevations more than 1,500 ft below it leave it out (the base at 26 of the 49 mountains where it counts, no mid or summit), because rain can fall there while it snows above.
 - Its forecasters start from the same models, so it isn't independent. Its amounts are already inches of snow, so `snowInches` doesn't apply.
-- The answer is about 200 KB, but parsing it takes under 1 ms of CPU in Node. If a request fails twice, the previous forecast is kept while it still reaches 132 h ahead (about a day and a half). Otherwise a short outage would make a storm seem to shrink and then alert people again.
+- The answer is about 200 KB. Reading it in the forecast run raised that run from 7 to 11 ms of CPU, so a run of its own stores it in `nws_snow` (`runNwsRefresh`) and the forecast run only adds it. If a request fails twice, the stored forecast is used while it still reaches 132 h ahead (about a day and a half). Otherwise a short outage would make a storm seem to shrink and then alert people again.
 - `byModel.nws` was added without a new API version. An app left open from the release before counts four sources as two in one sentence until it reloads.
 - The service wants a User-Agent. Ours is generic and has no contact address.
 
@@ -55,7 +57,7 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 - SNOTEL depth gain can't be used for the fit. It showed only 6-8" per inch of water because the snowpack settles under new snow.
 - With the archived forecasts for winter 2025-26 at 24 stations, the shown amounts rise from 45% to 77% of the season's measured snow. On days with measured snow it is 64%, and five-day periods with 15" or more reach about half. The rest is mostly water the models miss, which this doesn't touch.
 - Some places were over-forecast that winter: Government Camp near Mt. Hood 2.0 times (1.65 before) and Fraser near Winter Park 1.8 times (0.9 before).
-- Forecasts use each model's hourly summit temperature plus 6.5 °C per km for mid and base, so no extra data is requested. Past days use the daily mean at each elevation. A missing temperature counts as 28°F.
+- Forecasts use each model's hourly summit temperature plus 6.5 °C per km for mid and base, so no extra data is requested. Past days work the same way. A missing temperature counts as 28°F.
 
 ## Ten-day outlook
 
@@ -75,7 +77,7 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 
 - The detail page lists the last ten whole local days with the models' `agreed` at base, mid and summit, plus the station's gain, because neither source is enough alone. Totals add up each model first, as in the list. Stations measure depth, which also settles. Models never measured anything and miss snow that mountains wring out.
 - Station gain: depth at the day's end minus its start (local midnight, nearest reading within ±3 h), never below 0. Null if either end is missing. Computed when SNOTEL is fetched and stored with the conditions. Today's gain is stored apart with its date (`gainToday`), and the API drops it once that date is over or when the latest depth reading is over 6 h old (a 3 h refresh interval plus a reading up to 3 h old), because it would miss most of the day. Yesterday's gain is therefore missing from midnight until the next SNOTEL refresh, and the list uses the models for the previous 5 days.
-- Model estimate: Open-Meteo `daily=snowfall_sum`, `past_days=10`, each mountain's own timezone, per band and model. Its days start an hour early, since hourly snowfall is stamped at the hour's end. That doesn't matter for an estimate.
+- Model estimate: the same hourly snowfall and temperature for the last ten local days and today, added up from midnight to midnight, per band and model (`fetchHistory`). Don't use `daily=snowfall_sum`: ECMWF's days start 4-5 hours early, which credits evening snow to the next day.
 - The list needs one number per period (`recent`), and the API picks its source. Previous 5 and 6-10 days: the station's gains if it is within 10 miles and has all five days, else the models' `agreed` at the summit. Last 24 h: the station's 24 h depth change, never below 0, if its reading is under 6 h old, else the models' last 24 hours from the stored forecast. The page says "measured" or "estimated".
 - A station that shows under 1" while every available model shows at least 6" doesn't count for that day or for the last 24 h, and the mountain page gives no measured total for those five days. On 2026-12-30 Palisades' station lost 10" during a storm that left 13-21" at its neighbors, probably from wind or a sensor fault.
 - The previous 5 days are whole days, so yesterday overlaps the last 24 h.
@@ -83,9 +85,9 @@ Web requests never trigger upstream calls; they read what cron stored. Public tr
 
 ## Refresh jobs (every 2 min each)
 
-- `runForecastRefresh` (`*/2 * * * *`) loads forecasts. `runSnowRefresh` (`1-59/2 * * * *`) loads station conditions and past snowfall. They are separate cron triggers so each gets its own 10 ms of CPU. The app uses all 5 of the free plan's triggers.
+- `runForecastRefresh` (`*/2 * * * *`) loads forecasts. `1-59/2 * * * *` takes turns: `runSnowRefresh` loads station conditions and past snowfall, and two minutes later `runNwsRefresh` loads the Weather Service. Separate runs each get their own 10 ms of CPU. The app uses all 5 of the free plan's triggers.
 - Forecasts, conditions and past snowfall are separate queues, each with its own table, so one failure doesn't hold up the others.
-- Each queue takes the mountain with the oldest `last_attempt_at` whose data is over 3 h old. Three per run went over the CPU limit. A forecast run makes two Open-Meteo requests and, in the US, two to the Weather Service; a snow run makes one, plus two to SNOTEL. That keeps up with 90 mountains.
+- Each queue takes the mountain with the oldest `last_attempt_at` whose data is old enough: 3 h for forecasts and stations, 5 h for the Weather Service, 6 h for past snowfall. One mountain per run, because three went over the CPU limit. A forecast run has 720 turns a day and the other three queues 360 each, which is enough for 90 mountains, 45 of them with a station and 75 in the US.
 - Set `last_attempt_at` before fetching, so a bad mountain or a killed run can't block the queue. A failed fetch keeps the previous data. Retry a failed mountain no sooner than 30 min.
 - A station with no reading in 24 h has its conditions cleared. The API hides conditions older than 48 h.
 - Workers share outbound IPs, so Open-Meteo may answer 429 because of other tenants. Treat it as a normal failure and log it.

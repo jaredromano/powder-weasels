@@ -82,14 +82,14 @@ export function DailyWeather({ days, mountain }: { days: DayForecast[]; mountain
     <>
       <DayTable
         caption="Whole days, midnight to midnight"
-        heads={['High / low', 'Max wind', 'Freezing level']}
+        heads={['High / low', 'Max gust', 'Freezing level']}
         groups={HALVES.map(({ group, from, to }) => ({
           title: { name: GROUP_NAMES[group] },
           rows: days.slice(from, to).map(row),
         }))}
       />
       <p className="hint">
-        The freezing level is the day's highest, from GFS only. Well below it, expect rain or wet snow. The base is at{' '}
+        Gusts are the strongest expected near the summit, where wind can close lifts. The freezing level is the day's highest, from GFS only. Well below it, expect rain or wet snow. The base is at{' '}
         {feet(mountain.elevationFt.base)}.
       </p>
     </>

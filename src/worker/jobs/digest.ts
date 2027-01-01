@@ -161,7 +161,7 @@ function digestFacts(mountain: Mountain, data: SummitForecast, now: number): Dig
     next24h: {
       summitLowF: temps.length ? Math.round(Math.min(...temps)) : null,
       summitHighF: temps.length ? Math.round(Math.max(...temps)) : null,
-      summitMaxWindMph: winds.length ? Math.round(Math.max(...winds)) : null,
+      summitMaxGustMph: winds.length ? Math.round(Math.max(...winds)) : null,
     },
   };
 }

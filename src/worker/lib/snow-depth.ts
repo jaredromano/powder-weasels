@@ -3,6 +3,9 @@ import type { Mountain } from '../../shared/types.ts';
 const SOURCE_RATIO = 7;
 const UNKNOWN_TEMP_F = 28;
 
+/** How much of the summit's snow still falls as snow where it is this warm: all at 32°F, none at 35.6°F. */
+export const snowShare = (tempF: number | null) => Math.min(1, Math.max(0, 1 - ((tempF ?? UNKNOWN_TEMP_F) - 32) / 3.6));
+
 /** Replaces Open-Meteo's flat 7" of snow per inch of water. The numbers are fitted: see "Snow depth" in docs/DESIGN.md. */
 export function snowInches(mountain: Mountain, sourceCm: number, tempF: number | null, sourceCmThatDay: number): number {
   if (sourceCm <= 0) return 0;

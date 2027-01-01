@@ -37,31 +37,25 @@ const COLD_C = -10;
 
 type Values = (time: number, model: ModelId) => number | null;
 
-/** One Open-Meteo location: 13 UTC days from two days ago, with the keys a real response has. */
-export function openMeteoLocation(now: number, values: { snowCm?: Values; tempC?: Values; windKmh?: Values } = {}) {
-  const start = Math.floor(now / 86400) * 86400 - 2 * 86400;
-  const time = Array.from({ length: 13 * 24 }, (_, i) => start + i * 3600);
+/** One Open-Meteo location: 22 UTC days from eleven days ago, with the keys a real response has. */
+export function openMeteoLocation(now: number, values: { snowCm?: Values; tempC?: Values; windKmh?: Values; windAloftKmh?: Values } = {}) {
+  const start = Math.floor(now / 86400) * 86400 - 11 * 86400;
+  const time = Array.from({ length: 22 * 24 }, (_, i) => start + i * 3600);
   const hourly: Record<string, (number | null)[]> = { time };
   for (const model of MODELS) {
     const name = API_MODEL[model];
     hourly[`snowfall_${name}`] = time.map((t) => values.snowCm?.(t, model) ?? (values.snowCm ? null : 0));
     hourly[`temperature_2m_${name}`] = time.map((t) => values.tempC?.(t, model) ?? (values.tempC ? null : COLD_C));
-    hourly[`wind_speed_10m_${name}`] = time.map((t) => values.windKmh?.(t, model) ?? (values.windKmh ? null : 0));
+    hourly[`wind_gusts_10m_${name}`] = time.map((t) => values.windKmh?.(t, model) ?? (values.windKmh ? null : 0));
+    for (const hPa of [850, 700, 600]) {
+      hourly[`wind_speed_${hPa}hPa_${name}`] = time.map((t) => values.windAloftKmh?.(t, model) ?? (values.windAloftKmh ? null : 0));
+    }
     hourly[`freezing_level_height_${name}`] = time.map(() => (model === 'gfs' ? 1000 : null));
   }
-  for (const key of Object.keys(fixture[0]!.hourly)) {
+  for (const key of Object.keys(fixture.hourly)) {
     if (!(key in hourly)) throw new Error(`helper lacks ${key}`);
   }
   return { latitude: 40.5, longitude: -111.6, elevation: 3216, hourly };
-}
-
-/** One Open-Meteo location with daily snowfall, the same for every model. */
-export function openMeteoHistory(dates: string[], cm: (number | null)[], tempC = COLD_C) {
-  const daily = MODELS.flatMap((m) => [
-    [`snowfall_sum_${API_MODEL[m]}`, cm],
-    [`temperature_2m_mean_${API_MODEL[m]}`, dates.map(() => tempC)],
-  ]);
-  return { daily: { time: dates, ...Object.fromEntries(daily) } };
 }
 
 /** A stored forecast with constant hourly values per model. */

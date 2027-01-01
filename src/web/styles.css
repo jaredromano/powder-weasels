@@ -1346,15 +1346,11 @@ details .days {
 }
 
 .days thead th {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   color: var(--ink-2);
   font-size: 0.8125rem;
   font-weight: 400;
   vertical-align: bottom;
-}
-
-details .days thead th {
-  overflow-wrap: break-word;
 }
 
 .days tbody th {

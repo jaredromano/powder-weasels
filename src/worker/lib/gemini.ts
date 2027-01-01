@@ -7,7 +7,7 @@ export interface DigestFacts {
   name: string;
   /** Inches of new snow from now: the amount two sources agree on, and the lowest and highest source. */
   snowIn: Record<string, { agreed: number | null; low: number | null; high: number | null }>;
-  next24h: { summitLowF: number | null; summitHighF: number | null; summitMaxWindMph: number | null };
+  next24h: { summitLowF: number | null; summitHighF: number | null; summitMaxGustMph: number | null };
 }
 
 export const MAX_DIGEST_CHARS = 240;
@@ -18,7 +18,7 @@ const TIMEOUT_MS = 20_000;
 const INSTRUCTIONS = `You write short snow forecast notes for a group of skiers. The input is JSON with one entry per mountain.
 For each mountain return its id and one or two plain sentences, at most 200 characters in total.
 Use only the numbers given and round them to whole inches. Lead with the agreed amount, and say so when the range is wide.
-Mention wind or temperature only when it matters for skiing. If little snow is coming, say that plainly.
+Mention gusts or temperature only when it matters for skiing. If little snow is coming, say that plainly.
 Do not repeat the mountain's name. No markdown, links, emoji or safety advice.`;
 
 const OUTPUT_SCHEMA = {

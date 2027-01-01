@@ -23,7 +23,8 @@ Status: `todo`, `doing`, `built` (tests pass), `reviewed` (independent review do
 | 16 | Weasel icon, no list headline, taps on bars open the mountain | `icon.svg`, `make-icons.mjs`, `Shell`, `ListPage` | live |
 | 17 | Remove members, change your name, live-site check | `routes/admin`, `MembersPage`, `SettingsPage`, `check-live` | live |
 | 18 | Snow depth from temperature and daily water instead of a flat 7:1 | `snow-depth.ts`, `open-meteo.ts`, `snow-history.ts`, `0005_snow_depth_scale.sql` | live |
-| 19 | National Weather Service as a fourth source | `lib/nws.ts`, `forecast-store.ts`, `refresh.ts`, outlook and daily tables | tested |
+| 19 | National Weather Service as a fourth source | `lib/nws.ts`, `forecast-store.ts`, `refresh.ts`, outlook and daily tables | live |
+| 20 | Gusts at summit height, one grid square per mountain, past snow by local day, Weather Service in its own run, stricter live check | `open-meteo.ts`, `snow-history.ts`, `refresh.ts`, `0006_nws_snow.sql`, `live-problems.mjs` | tested |
 
 ## Needs you
 

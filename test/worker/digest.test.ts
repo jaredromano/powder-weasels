@@ -175,7 +175,7 @@ it('sends Gemini forecast numbers only, with the key in a header', async () => {
       id: 'snowbird',
       name: 'Snowbird',
       snowIn: { next24h: range, next48h: range, next72h: range },
-      next24h: { summitLowF: 20, summitHighF: 20, summitMaxWindMph: 15 },
+      next24h: { summitLowF: 20, summitHighF: 20, summitMaxGustMph: 15 },
     },
   ]);
   expect(init.body).not.toMatch(/sam|Denver|push\.apple|secret-key/);

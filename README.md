@@ -35,7 +35,7 @@ npm run build
 npm run dev:api
 ```
 
-Open http://localhost:8787. There are no forecasts yet, because timed jobs don't run by themselves locally. Start them from a second PowerShell window. The first line loads forecasts and the second loads snow stations and past snowfall, one mountain at a time. Repeat both for more:
+Open http://localhost:8787. There are no forecasts yet, because timed jobs don't run by themselves locally. Start them from a second PowerShell window. The first line loads forecasts and the second loads snow stations and past snowfall in minutes 1, 5, 9 and so on, and the Weather Service in the others, one mountain at a time. Repeat both for more:
 
 ```powershell
 curl.exe "http://localhost:8787/cdn-cgi/local/scheduled?cron=*/2+*+*+*+*"

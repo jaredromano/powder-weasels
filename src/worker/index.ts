@@ -3,7 +3,7 @@ import type { AppEnv, Env } from './env.ts';
 import { runAlerts } from './jobs/alerts.ts';
 import { runDigest } from './jobs/digest.ts';
 import { runList } from './jobs/list.ts';
-import { runForecastRefresh, runSnowRefresh } from './jobs/refresh.ts';
+import { runForecastRefresh, runStationOrNwsRefresh } from './jobs/refresh.ts';
 import { fail } from './lib/http.ts';
 import { adminRoutes } from './routes/admin.ts';
 import { forecastRoutes } from './routes/forecast.ts';
@@ -23,7 +23,7 @@ app.onError((err, c) => {
 
 const JOBS: Record<string, (env: Env, now: number) => Promise<void>> = {
   '*/2 * * * *': runForecastRefresh,
-  '1-59/2 * * * *': runSnowRefresh,
+  '1-59/2 * * * *': runStationOrNwsRefresh,
   '* * * * *': runList,
   '5,15,25,35,45,55 * * * *': runAlerts,
   '15,45 * * * *': runDigest,

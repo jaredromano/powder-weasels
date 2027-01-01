@@ -19,37 +19,53 @@ afterEach(() => {
   upstream.mockReset();
 });
 
-/** The weather request asks for each mountain's summit only, which is every third location. */
-const respond = (body: unknown[]) =>
-  upstream.mockImplementation(async (url) =>
-    Response.json(new URL(String(url)).searchParams.get('hourly') === 'snowfall' ? body : body.filter((_, i) => i % 3 === 2)),
-  );
-const threeBands = (location: ReturnType<typeof openMeteoLocation>) => [location, location, location];
+const respond = (...body: unknown[]) => upstream.mockImplementation(async () => Response.json(body));
 
-it('asks for every band at its own elevation in metres, for hours covering every local day', async () => {
-  respond([...threeBands(openMeteoLocation(NOW)), ...threeBands(openMeteoLocation(NOW))]);
-  await fetchForecasts([mountain('a'), mountain('b', { lat: 39, timezone: 'America/New_York', elevationFt: { base: 1000, mid: 2000, summit: 3000 } })], NOW);
+it('asks for every summit in one request, for hours covering every local day', async () => {
+  respond(openMeteoLocation(NOW), openMeteoLocation(NOW));
+  const east = mountain('b', { lat: 39, timezone: 'America/New_York', elevationFt: { base: 1000, mid: 2000, summit: 3000 } });
+  await fetchForecasts([mountain('a'), east], NOW);
+  expect(upstream).toHaveBeenCalledTimes(1);
   const params = new URL(String(upstream.mock.calls[0]![0])).searchParams;
-  expect(params.get('latitude')).toBe('40.5,40.5,40.5,39,39,39');
-  expect(params.get('elevation')).toBe('2438,2896,3353,305,610,914');
+  expect(params.get('latitude')).toBe('40.5,39');
+  expect(params.get('elevation')).toBe('3353,914');
   expect(params.get('start_hour')).toBe('2026-12-28T05:00');
   expect(params.get('end_hour')).toBe('2027-01-08T07:00');
-  const weather = new URL(String(upstream.mock.calls[1]![0])).searchParams;
-  expect(weather.get('elevation')).toBe('3353,914');
-  expect(weather.get('hourly')).toBe('temperature_2m,wind_speed_10m,freezing_level_height');
-  expect(upstream).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  [3000, ''],
+  [7000, ',wind_speed_850hPa,wind_speed_700hPa'],
+  [12000, ',wind_speed_700hPa,wind_speed_600hPa'],
+  [14500, ',wind_speed_700hPa,wind_speed_600hPa'],
+])('asks for the wind around a summit at %i ft', async (summit, levels) => {
+  respond(openMeteoLocation(NOW));
+  await fetchForecasts([mountain('a', { elevationFt: { base: 1000, mid: 2000, summit } })], NOW);
+  expect(new URL(String(upstream.mock.calls[0]![0])).searchParams.get('hourly')).toBe(
+    `snowfall,temperature_2m,wind_gusts_10m,freezing_level_height${levels}`,
+  );
+});
+
+it('takes gusts from the height of the summit, or from the ground where those are stronger', async () => {
+  const location = openMeteoLocation(NOW, { windKmh: (_, model) => (model === 'gem' ? 160.9344 : 16.09344) });
+  const fill = (key: string, kmh: number | null) => (location.hourly[key] = location.hourly.time!.map(() => kmh));
+  fill('wind_speed_700hPa_gfs_seamless', 64.37376);
+  fill('wind_speed_600hPa_gfs_seamless', 96.56064);
+  fill('wind_speed_600hPa_ecmwf_ifs025', null);
+  respond(location);
+  const halfway = mountain('a', { elevationFt: { base: 8000, mid: 9500, summit: 11840 } });
+  const { summitWindMph } = (await fetchForecasts([halfway], NOW)).get('a')!;
+  expect([summitWindMph.gfs[0], summitWindMph.ecmwf[0], summitWindMph.gem[0]]).toEqual([50, 10, 100]);
 });
 
 it('moves snowfall to the hour it fell in and leaves instant readings on their stamp', async () => {
   const at = MIDNIGHT + 10 * HOUR;
   respond(
-    threeBands(
-      openMeteoLocation(NOW, {
-        snowCm: (t) => (t === at ? STORM_CM : 0),
-        tempC: (t) => (t === at ? 0 : -10),
-        windKmh: (t) => (t === at ? 16.09344 : 0),
-      }),
-    ),
+    openMeteoLocation(NOW, {
+      snowCm: (t) => (t === at ? STORM_CM : 0),
+      tempC: (t) => (t === at ? 0 : -10),
+      windKmh: (t) => (t === at ? 16.09344 : 0),
+    }),
   );
   const data = (await fetchForecasts([mountain('a')], NOW)).get('a')!;
   expect(data.startHour).toBe(MIDNIGHT);
@@ -72,7 +88,7 @@ it.each([
   ['a deep day packs down', { lon: -106 }, -10, 2, 2 * 13.5 * 4 ** -0.2],
   ['a light day is only so fluffy', { lon: -106 }, -10, 0.01, 0.01 * 13.5 * 1.3],
 ])('%s', async (_, where, tempC, water, inches) => {
-  respond(threeBands(openMeteoLocation(NOW, { snowCm: waterAt2pm(water), tempC: () => tempC })));
+  respond(openMeteoLocation(NOW, { snowCm: waterAt2pm(water), tempC: () => tempC }));
   const { snowIn } = (await fetchForecasts([mountain('a', where)], NOW)).get('a')!;
   expect(snowIn.summit.gem[38]).toBeCloseTo(inches, 2);
   expect(snowIn.summit.gem[39]).toBe(0);
@@ -80,22 +96,28 @@ it.each([
 
 it('packs snow by what its own local day brings', async () => {
   const evening = MIDNIGHT + 48 * HOUR;
-  respond(threeBands(openMeteoLocation(NOW, { snowCm: (t) => (t === evening || t === evening + HOUR ? STORM_CM : 0) })));
+  respond(openMeteoLocation(NOW, { snowCm: (t) => (t === evening || t === evening + HOUR ? STORM_CM : 0) }));
   const { snowIn } = (await fetchForecasts([mountain('a')], NOW)).get('a')!;
   expect(snowIn.summit.gfs.slice(47, 49)).toEqual([6.75, 6.75]);
 });
 
-it('makes snow lower down heavier', async () => {
-  respond(threeBands(openMeteoLocation(NOW, { snowCm: waterAt2pm(0.5), tempC: () => -6 })));
-  const { snowIn } = (await fetchForecasts([mountain('a')], NOW)).get('a')!;
-  expect(snowIn.summit.ecmwf[38]).toBeCloseTo(6.16, 2);
-  expect(snowIn.mid.ecmwf[38]).toBeCloseTo(5.41, 1);
-  expect(snowIn.base.ecmwf[38]).toBeCloseTo(4.66, 1);
+it('makes snow lower down heavier, and turns it to rain between 32 and 35.6°F', async () => {
+  const at = async (tempC: number) => {
+    respond(openMeteoLocation(NOW, { snowCm: waterAt2pm(0.5), tempC: () => tempC }));
+    const { snowIn } = (await fetchForecasts([mountain('a')], NOW)).get('a')!;
+    return [snowIn.summit, snowIn.mid, snowIn.base].map((band) => band.ecmwf[38]!);
+  };
+  const cold = await at(-6);
+  [6.16, 5.41, 4.66].forEach((inches, i) => expect(cold[i]).toBeCloseTo(inches, 1));
+  const [summit, mid, base] = await at(-2);
+  expect(summit).toBeGreaterThan(mid!);
+  expect(mid).toBeGreaterThan(1);
+  expect(base).toBe(0);
 });
 
 it("uses each model's own temperature", async () => {
   const tempC = { gfs: -10, ecmwf: 0, gem: 12 };
-  respond(threeBands(openMeteoLocation(NOW, { snowCm: waterAt2pm(0.5), tempC: (_, model) => tempC[model] })));
+  respond(openMeteoLocation(NOW, { snowCm: waterAt2pm(0.5), tempC: (_, model) => tempC[model] }));
   const { summit } = (await fetchForecasts([mountain('a')], NOW)).get('a')!.snowIn;
   expect([summit.gfs[38], summit.ecmwf[38], summit.gem[38]]).toEqual([6.75, 4.65, 2.5]);
 });
@@ -106,7 +128,7 @@ it.each([
   ['spring DST', '2027-03-12T18:00:00Z', 263],
   ['autumn DST', '2027-11-05T18:00:00Z', 265],
 ])('stores yesterday and ten more local days: %s', async (_, iso, hours) => {
-  respond(threeBands(openMeteoLocation(utc(iso), { snowCm: () => 2.54 })));
+  respond(openMeteoLocation(utc(iso), { snowCm: () => 2.54 }));
   const data = (await fetchForecasts([mountain('a')], utc(iso))).get('a')!;
   expect(data.snowIn.summit.gfs).toHaveLength(hours);
   expect(snowRange(data, 'summit', data.startHour, data.startHour + hours * HOUR).agreed).toBeGreaterThan(0);
@@ -117,43 +139,44 @@ it('turns missing hours and missing models into nulls', async () => {
   const gap = location.hourly.time!.indexOf(MIDNIGHT + 5 * HOUR);
   for (const values of Object.values(location.hourly)) values.splice(gap, 1);
   delete location.hourly.snowfall_gem_seamless;
-  respond(threeBands(location));
+  respond(location);
   const data = (await fetchForecasts([mountain('a')], NOW)).get('a')!;
   expect(data.snowIn.base.gfs.slice(3, 6)).toEqual([0, null, 0]);
   expect(data.snowIn.base.gem.every((v) => v === null)).toBe(true);
 });
 
 it('reads a recorded response', async () => {
-  respond([fixture[0], fixture[0], fixture[1]]);
-  const now = utc('2026-12-28T21:00:00Z');
-  const data = (await fetchForecasts([mountain('a')], now)).get('a')!;
-  const i = (fixture[1]!.hourly.time[0]! - data.startHour) / HOUR;
-  const expected = fixture[1]!.hourly.temperature_2m_gem_seamless.map((c) => Math.round((c * 1.8 + 32) * 10) / 10);
+  respond(fixture);
+  const data = (await fetchForecasts([mountain('a')], fixture.hourly.time[1]!)).get('a')!;
+  const i = (fixture.hourly.time[0]! - data.startHour) / HOUR;
+  const expected = fixture.hourly.temperature_2m_gem_seamless.map((c) => Math.round((c * 1.8 + 32) * 10) / 10);
   expect(data.summitTempF.gem.slice(i - 1, i + 5)).toEqual([null, ...expected, null]);
+  expect(data.snowIn.summit.gfs[i + 2]).toBeGreaterThan(0);
+  expect(data.summitWindMph.ecmwf[i]).toBeGreaterThan(5);
 });
 
 it('drops one unusable mountain and keeps the others', async () => {
   const good = openMeteoLocation(NOW);
   const empty = openMeteoLocation(NOW, { snowCm: () => null });
-  respond([good, good, empty, ...threeBands(good), good, null, good]);
+  respond(empty, good, null);
   const result = await fetchForecasts([mountain('empty'), mountain('good'), mountain('null')], NOW);
   expect([...result.keys()]).toEqual(['good']);
 });
 
 it.each([
   ['a single object where several were asked for', () => Response.json(openMeteoLocation(NOW))],
-  ['a short list', () => Response.json([openMeteoLocation(NOW)])],
+  ['a long list', () => Response.json([1, 2, 3].map(() => openMeteoLocation(NOW)))],
   ['JSON cut off', () => new Response('[{"hourly":')],
   ['an HTML page', () => new Response('<html>')],
   ['a 429', () => Response.json({ error: true, reason: 'limit' }, { status: 429 })],
 ])('rejects %s', async (_, response) => {
   upstream.mockImplementation(async () => response());
-  await expect(fetchForecasts([mountain('a')], NOW)).rejects.toThrow();
+  await expect(fetchForecasts([mountain('a'), mountain('b')], NOW)).rejects.toThrow();
 });
 
 it('gives each mountain its own weather', async () => {
   const at = (temp: number) => openMeteoLocation(NOW, { tempC: () => temp });
-  respond([...threeBands(at(0)), ...threeBands(at(10))]);
+  respond(at(0), at(10));
   const forecasts = await fetchForecasts([mountain('a'), mountain('b')], NOW);
   expect(['a', 'b'].map((id) => forecasts.get(id)!.summitTempF.gfs[0])).toEqual([32, 50]);
 });

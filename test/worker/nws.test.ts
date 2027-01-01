@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextWindow, snowRange } from '../../src/worker/lib/forecast-store.ts';
-import { addNwsSnow, fetchNwsSnow, keepNwsSnow, type NwsSnow } from '../../src/worker/lib/nws.ts';
+import { addNwsSnow, fetchNwsSnow, hasNws, type NwsSnow } from '../../src/worker/lib/nws.ts';
 import { mountain, storedForecast, utc } from './forecast-helpers.ts';
 
 const HOUR = 3600;
@@ -39,23 +39,30 @@ function respond(values: object[], { uom = 'wmoUnit:mm', elevation = 3000, gridU
   );
 }
 
-it('reads inches, elevation and every length of period', async () => {
+it('reads inches and every length of period', async () => {
   respond([period(30, 'PT6H', 25.4), period(36, 'P1D', 0), period(60, 'P1DT6H', 50.8), period(90, 'PT6H', null)]);
-  const snow = (await fetchNwsSnow(mountain('a')))!;
-  expect(snow.elevationFt).toBeCloseTo(9843, 0);
+  const snow = (await fetchNwsSnow(mountain('a')));
   expect(snow.periods.map((p) => [(p.start - START) / HOUR, p.hours, p.snowIn])).toEqual([[30, 6, 1], [36, 24, 0], [60, 30, 2]]);
   expect(upstream.mock.calls.map(([url]) => String(url))).toEqual(['https://api.weather.gov/points/40.5,-111.6', GRID]);
 });
 
-it('does not ask about Canada', async () => {
-  expect(await fetchNwsSnow(mountain('a', { region: 'Alberta' }))).toBeNull();
-  expect(upstream).not.toHaveBeenCalled();
+it.each([
+  [2800, ['base', 'mid', 'summit']],
+  [3000, ['mid', 'summit']],
+  [3400, ['summit']],
+])('at %i m it speaks for %j', async (elevation, bands) => {
+  respond([period(30, 'PT6H', 25.4)], { elevation });
+  expect((await fetchNwsSnow(mountain('a'))).bands).toEqual(bands);
+});
+
+it('has nothing for Canada', () => {
+  expect(['Utah', 'Alberta', 'Quebec'].map((region) => hasNws(mountain('a', { region })))).toEqual([true, false, false]);
 });
 
 it('tries again after one failure and gives up after two', async () => {
   respond([period(30, 'PT6H', 25.4)]);
   upstream.mockImplementationOnce(async () => new Response('busy', { status: 503 }));
-  expect((await fetchNwsSnow(mountain('a')))!.periods).toHaveLength(1);
+  expect((await fetchNwsSnow(mountain('a'))).periods).toHaveLength(1);
   upstream.mockReset();
   upstream.mockImplementation(async () => new Response('busy', { status: 503 }));
   await expect(fetchNwsSnow(mountain('a'))).rejects.toThrow('NWS 503');
@@ -72,44 +79,26 @@ it.each([
 });
 
 /** 0.25 inches an hour from 6 hours before NOW until `hoursAhead` after it. */
-const nwsSnow = (hoursAhead: number, elevationFt = 10_000): NwsSnow => ({
-  elevationFt,
+const nwsSnow = (hoursAhead: number, bands: NwsSnow['bands'] = ['mid', 'summit']): NwsSnow => ({
+  bands,
   periods: [{ start: NOW - 6 * HOUR, hours: 6 + hoursAhead, snowIn: (6 + hoursAhead) / 4 }],
 });
 
 it('counts as a source when it reaches far enough ahead', () => {
   const forecast = storedForecast(START, 264, { gfs: 0.5, ecmwf: 0.125, gem: 0 });
-  addNwsSnow(forecast, mountain('a'), nwsSnow(131), NOW);
+  addNwsSnow(forecast, nwsSnow(131), NOW);
   expect(forecast.snowIn.summit).not.toHaveProperty('nws');
-  addNwsSnow(forecast, mountain('a'), nwsSnow(132), NOW);
+  addNwsSnow(forecast, nwsSnow(132), NOW);
   expect(nextWindow(forecast, 'summit', NOW, 48)).toEqual({ byModel: { gfs: 24, ecmwf: 6, gem: 0, nws: 12 }, low: 0, high: 24, agreed: 12 });
+  expect(forecast.snowIn.base).not.toHaveProperty('nws');
   expect(snowRange(forecast, 'summit', NOW, NOW + 133 * HOUR).byModel).not.toHaveProperty('nws');
-});
-
-it('leaves out elevations far below its forecast point', () => {
-  const forecast = storedForecast(START, 264);
-  addNwsSnow(forecast, mountain('a'), nwsSnow(140, 11_000), NOW);
-  expect([forecast.snowIn.base.nws, forecast.snowIn.mid.nws?.at(-1), forecast.snowIn.summit.nws?.at(-1)]).toEqual([undefined, 0.25, 0.25]);
 });
 
 it('lines hours up with the stored forecast and drops those outside it', () => {
   const forecast = storedForecast(START, 180);
   const at = (hour: number, hours: number) => ({ start: START + hour * HOUR, hours, snowIn: hours });
-  addNwsSnow(forecast, mountain('a'), { elevationFt: 9000, periods: [at(-3, 6), at(177, 6)] }, NOW);
+  addNwsSnow(forecast, { bands: ['summit'], periods: [at(-3, 6), at(177, 6)] }, NOW);
   const nws = forecast.snowIn.summit.nws!;
   expect(nws).toHaveLength(180);
   expect([nws.slice(0, 4), nws.slice(176)]).toEqual([[1, 1, 1, null], [null, 1, 1, 1]]);
-});
-
-it('keeps the previous forecast at the right hours while it reaches far enough', () => {
-  const previous = storedForecast(START, 264);
-  addNwsSnow(previous, mountain('a'), { elevationFt: 11_000, periods: [{ start: NOW, hours: 160, snowIn: 0 }, { start: NOW + 160 * HOUR, hours: 1, snowIn: 5 }] }, NOW);
-  const next = storedForecast(START + 24 * HOUR, 264);
-  keepNwsSnow(next, previous, NOW + 24 * HOUR);
-  expect(next.snowIn.base).not.toHaveProperty('nws');
-  expect(snowRange(next, 'summit', NOW + 160 * HOUR, NOW + 161 * HOUR).byModel.nws).toBe(5);
-
-  const later = storedForecast(START + 48 * HOUR, 264);
-  keepNwsSnow(later, previous, NOW + 48 * HOUR);
-  expect(later.snowIn.summit).not.toHaveProperty('nws');
 });

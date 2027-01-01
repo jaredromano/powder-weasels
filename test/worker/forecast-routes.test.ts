@@ -133,13 +133,14 @@ it('distrusts a station that lost depth while every model shows a storm', async 
   expect((await listed()).recent.last24h).toEqual({ amountIn: 12, source: 'models' });
 });
 
-it('works out past dates once per timezone', async () => {
+it('works out past dates in each timezone, without making a date format for every answer', async () => {
   useCatalog([mountain('a', { timezone: 'Asia/Tokyo' }), mountain('b'), mountain('c')]);
   await saveHistory([9, 0, 0, 0, 0, 1, 2, 4, 0, 1]);
+  await groups();
   const formats = vi.spyOn(Intl, 'DateTimeFormat');
   // It is already the 30th in Tokyo, so the 29th counts and the 19th doesn't.
   expect(await groups()).toEqual([['models', 1, [0, 0, 0, 0, 1]], ['models', 57, [2, 4, 0, 1, 50]]]);
-  expect(formats).toHaveBeenCalledTimes(2);
+  expect(formats).not.toHaveBeenCalled();
   formats.mockRestore();
   useCatalog([mountain('a'), mountain('b')]);
 });

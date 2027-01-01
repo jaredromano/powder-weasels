@@ -4,10 +4,21 @@ export interface LocalDay {
   end: number;
 }
 
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/** Kept between runs, because making one is slow. sv-SE formats as "2026-12-29 15:04:05". */
+function formatFor(timezone: string): Intl.DateTimeFormat {
+  let format = formats.get(timezone);
+  if (!format) {
+    format = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone, dateStyle: 'short', timeStyle: 'medium' });
+    formats.set(timezone, format);
+  }
+  return format;
+}
+
 /** Local calendar days from `first` days after today (negative for the past). DST days last 23 or 25 hours. */
 export function localDays(timezone: string, now: number, count: number, first = 0): LocalDay[] {
-  // sv-SE formats as "2026-12-29 15:04:05".
-  const format = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone, dateStyle: 'short', timeStyle: 'medium' });
+  const format = formatFor(timezone);
   const local = (ts: number) => format.format(ts * 1000);
   const offset = (ts: number) => Date.parse(`${local(ts).replace(' ', 'T')}Z`) / 1000 - ts;
   const midnight = (utcMidnight: number) => utcMidnight - offset(utcMidnight - offset(utcMidnight));

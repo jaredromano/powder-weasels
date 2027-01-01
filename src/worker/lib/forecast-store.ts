@@ -7,6 +7,7 @@ export interface StoredForecast {
   startHour: number; // unix seconds
   snowIn: Record<Band, HourlySnow>;
   summitTempF: Record<ModelId, (number | null)[]>;
+  /** Gusts. */
   summitWindMph: Record<ModelId, (number | null)[]>;
   freezingLevelFt: (number | null)[]; // GFS
 }

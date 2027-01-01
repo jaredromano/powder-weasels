@@ -1,8 +1,9 @@
-import { BANDS, type Mountain } from '../../shared/types.ts';
+import { BANDS, type Band, type Mountain } from '../../shared/types.ts';
 import type { SnowForecast } from './forecast-store.ts';
 
 export interface NwsSnow {
-  elevationFt: number;
+  /** The elevations it can speak for. */
+  bands: Band[];
   periods: { start: number; hours: number; snowIn: number }[];
 }
 
@@ -13,13 +14,14 @@ const MAX_FT_BELOW = 1500;
 /** Enough for the next 5 days until the forecast is replaced. Where offices stop after 3 days, it would come and go. */
 const MIN_HOURS_AHEAD = 132;
 
-/** The National Weather Service's snowfall forecast. Null in Canada, and throws if it can't be read. */
-export async function fetchNwsSnow(mountain: Mountain): Promise<NwsSnow | null> {
-  if (CANADA.has(mountain.region)) return null;
+export const hasNws = ({ region }: Mountain) => !CANADA.has(region);
+
+/** The National Weather Service's snowfall forecast. */
+export async function fetchNwsSnow(mountain: Mountain): Promise<NwsSnow> {
   const point = await getJson<{ properties?: { forecastGridData?: unknown } }>(`${API}points/${mountain.lat},${mountain.lon}`);
   const gridUrl = point.properties?.forecastGridData;
   if (typeof gridUrl !== 'string' || !gridUrl.startsWith(API)) throw new Error('no NWS grid address');
-  return parseGrid(await getJson<Grid>(gridUrl));
+  return parseGrid(mountain, await getJson<Grid>(gridUrl));
 }
 
 interface Grid {
@@ -29,7 +31,7 @@ interface Grid {
   };
 }
 
-function parseGrid({ properties: { elevation, snowfallAmount } }: Grid): NwsSnow {
+function parseGrid(mountain: Mountain, { properties: { elevation, snowfallAmount } }: Grid): NwsSnow {
   if (snowfallAmount.uom !== 'wmoUnit:mm' || elevation.unitCode !== 'wmoUnit:m') throw new Error('unexpected NWS units');
   const periods = snowfallAmount.values.flatMap(({ validTime, value }) => {
     const [, start, days, hours] = /^(.+)\/P(?:(\d+)D)?(?:T(\d+)H)?$/.exec(validTime) ?? [];
@@ -38,11 +40,12 @@ function parseGrid({ properties: { elevation, snowfallAmount } }: Grid): NwsSnow
     if (Number.isNaN(from) || length === 0) throw new Error(`unexpected NWS period ${validTime}`);
     return typeof value === 'number' ? [{ start: from, hours: length, snowIn: value / 25.4 }] : [];
   });
-  return { elevationFt: elevation.value * 3.28084, periods };
+  const elevationFt = elevation.value * 3.28084;
+  return { bands: BANDS.filter((band) => elevationFt - mountain.elevationFt[band] <= MAX_FT_BELOW), periods };
 }
 
-/** Adds the snowfall to the elevations it can speak for, if it reaches far enough ahead. */
-export function addNwsSnow(forecast: SnowForecast, mountain: Mountain, nws: NwsSnow, now: number): void {
+/** Adds it as a source, if it reaches far enough ahead. */
+export function addNwsSnow(forecast: SnowForecast, nws: NwsSnow, now: number): void {
   const hourly: (number | null)[] = [];
   for (const { start, hours, snowIn } of nws.periods) {
     for (let h = 0; h < hours; h++) {
@@ -51,23 +54,9 @@ export function addNwsSnow(forecast: SnowForecast, mountain: Mountain, nws: NwsS
     }
   }
   const snow = Array.from(hourly, (value) => value ?? null);
-  if (!reachesFarEnough(snow, forecast.startHour, now)) return;
-  for (const band of BANDS) {
-    if (nws.elevationFt - mountain.elevationFt[band] <= MAX_FT_BELOW) forecast.snowIn[band].nws = snow;
-  }
+  if (forecast.startHour + snow.length * HOUR < now + MIN_HOURS_AHEAD * HOUR) return;
+  for (const band of nws.bands) forecast.snowIn[band].nws = snow;
 }
-
-/** For when the service fails: its last forecast is better than a storm that seems to shrink. */
-export function keepNwsSnow(forecast: SnowForecast, previous: SnowForecast, now: number): void {
-  const passed = (forecast.startHour - previous.startHour) / HOUR;
-  for (const band of BANDS) {
-    const snow = previous.snowIn[band].nws?.slice(passed);
-    if (passed >= 0 && snow && reachesFarEnough(snow, forecast.startHour, now)) forecast.snowIn[band].nws = snow;
-  }
-}
-
-const reachesFarEnough = (snow: (number | null)[], startHour: number, now: number) =>
-  startHour + snow.length * HOUR >= now + MIN_HOURS_AHEAD * HOUR;
 
 /** Tries twice, because the service often fails for a moment. */
 async function getJson<T>(url: string, retry = true): Promise<T> {

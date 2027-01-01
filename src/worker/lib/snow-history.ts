@@ -1,5 +1,4 @@
 import {
-  BANDS,
   MODELS,
   type Band,
   type ModelId,
@@ -9,8 +8,8 @@ import {
   type RecentSnow,
 } from '../../shared/types.ts';
 import { rangeFrom, stationMissedSnow, sum } from '../../shared/snow-math.ts';
-import { getLocations, MODEL_NAMES } from './open-meteo.ts';
-import { snowInches } from './snow-depth.ts';
+import { localDays, type LocalDay } from './local-days.ts';
+import { getHourly, toSnow } from './open-meteo.ts';
 
 export const PAST_DAYS = 10;
 // Farther stations often sit in another valley, so they don't speak for the mountain in the list.
@@ -29,27 +28,18 @@ export interface StoredHistory {
 /** Rise in station depth by local date. Days without readings at both ends are left out. */
 export type StationGains = Record<string, number>;
 
-export async function fetchHistory(mountains: Mountain[]): Promise<Map<string, StoredHistory>> {
-  const locations = mountains.flatMap((mountain) => BANDS.map((band) => ({ mountain, band })));
-  const results = await getLocations(locations, {
-    daily: 'snowfall_sum,temperature_2m_mean',
-    past_days: String(PAST_DAYS),
-    forecast_days: '1',
-    timezone: locations.map((l) => l.mountain.timezone).join(),
-  });
+/** The last ten local days and today, each from midnight to midnight. */
+export async function fetchHistory(mountains: Mountain[], now: number): Promise<Map<string, StoredHistory>> {
+  const days = mountains.map((m) => localDays(m.timezone, now, PAST_DAYS + 1, -PAST_DAYS));
+  const results = await getHourly(mountains, days, ['snowfall', 'temperature_2m']);
   const histories = new Map<string, StoredHistory>();
   mountains.forEach((mountain, i) => {
     try {
-      const [base, mid, summit] = results.slice(i * BANDS.length).map((r) => r?.daily);
-      const dates = summit?.time;
-      if (!Array.isArray(dates)) throw new Error('missing daily.time');
+      const { snowIn } = toSnow(mountain, results[i], days[i]!);
+      const daily = (band: Band) => byModel((m) => dayTotals(snowIn[band][m], days[i]!));
       histories.set(mountain.id, {
-        dates,
-        snowIn: {
-          base: perModel(mountain, base, dates.length),
-          mid: perModel(mountain, mid, dates.length),
-          summit: perModel(mountain, summit, dates.length),
-        },
+        dates: days[i]!.map((d) => d.date),
+        snowIn: { base: daily('base'), mid: daily('mid'), summit: daily('summit') },
       });
     } catch (err) {
       console.error('bad snow history', mountain.id, err);
@@ -58,19 +48,12 @@ export async function fetchHistory(mountains: Mountain[]): Promise<Map<string, S
   return histories;
 }
 
-function perModel(mountain: Mountain, daily: Record<string, unknown> | undefined, days: number): DailyByModel {
-  const at = (name: string, i: number) => {
-    const values = daily?.[name];
-    const value: unknown = Array.isArray(values) ? values[i] : null;
-    return typeof value === 'number' ? value : null;
-  };
-  const read = (model: ModelId) =>
-    Array.from({ length: days }, (_, i) => {
-      const cm = at(`snowfall_sum_${MODEL_NAMES[model]}`, i);
-      const tempC = at(`temperature_2m_mean_${MODEL_NAMES[model]}`, i);
-      return cm === null ? null : Math.round(snowInches(mountain, cm, tempC === null ? null : tempC * 1.8 + 32, cm) * 100) / 100;
-    });
-  return { gfs: read('gfs'), ecmwf: read('ecmwf'), gem: read('gem') };
+/** A day with a missing hour is null. */
+function dayTotals(hourly: (number | null)[], days: LocalDay[]): (number | null)[] {
+  return days.map((day) => {
+    const total = sum(hourly.slice((day.start - days[0]!.start) / 3600, (day.end - days[0]!.start) / 3600));
+    return total === null ? null : Math.round(total * 100) / 100;
+  });
 }
 
 /** Newest first. */
