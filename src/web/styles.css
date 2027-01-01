@@ -1302,6 +1302,10 @@ summary {
   text-decoration: underline;
 }
 
+.detail-main {
+  container: detail / inline-size;
+}
+
 .days {
   width: 100%;
   margin-top: 1rem;
@@ -1351,6 +1355,13 @@ details .days {
   font-size: 0.8125rem;
   font-weight: 400;
   vertical-align: bottom;
+}
+
+/* Unlike a media query, this also notices enlarged text. */
+@container detail (max-width: 15.75rem) {
+  .days thead th {
+    overflow-wrap: anywhere;
+  }
 }
 
 .days tbody th {
